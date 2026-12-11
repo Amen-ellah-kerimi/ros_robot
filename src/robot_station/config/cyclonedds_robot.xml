@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  CycloneDDS config for the ROBOT side (Raspberry Pi).
+  Usage:  export CYCLONEDDS_URI=file:///absolute/path/to/cyclonedds_robot.xml
+  EDIT:   replace the Peer address below with the PC/station LAN IP
+          (a static IP or DHCP reservation on the Pi is strongly recommended
+          so this peer address stays valid).
+  Domain id must match ROS_DOMAIN_ID on BOTH machines (42 here).
+-->
+<CycloneDDS xmlns="https://cdds.io/config"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+            xsi:schemaLocation="https://cdds.io/config
+                                https://raw.githubusercontent.com/eclipse-cyclonedds/cyclonedds/master/etc/cyclonedds.xsd">
+  <Domain id="42">
+    <General>
+      <Interfaces>
+        <!-- Pi Wi-Fi. Use eth0 instead if the Pi is wired. -->
+        <NetworkInterface name="wlan0" preferred="true"/>
+      </Interfaces>
+      <!-- Keep multicast for local discovery; unicast peers below also
+           handle networks where multicast is blocked (AP isolation). -->
+      <AllowMulticast>true</AllowMulticast>
+    </General>
+    <Discovery>
+      <Peers>
+        <!-- EDIT: LAN IP of the PC running robot_station. -->
+        <Peer address="192.168.4.3"/>
+      </Peers>
+      <ParticipantIndex auto="true"/>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

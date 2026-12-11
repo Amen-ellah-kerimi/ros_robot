@@ -1,0 +1,14 @@
+# colcon build outputs (arch-specific: never transfer to the Pi)
+build/
+install/
+log/
+
+# Python environments and caches (per-machine; recreate per README)
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Editor / OS noise
+.DS_Store

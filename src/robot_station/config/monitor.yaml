@@ -1,0 +1,9 @@
+monitor:
+  ros__parameters:
+    host: "0.0.0.0"
+    port: 8080
+    image_topic: /camera/image_raw
+    tracked_people_topic: /tracked_people
+    target_topic: /person_target
+    cmd_vel_topic: /cmd_vel
+    jpeg_quality: 80

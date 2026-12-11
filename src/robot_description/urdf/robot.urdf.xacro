@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="four_wheel_robot">
+  <xacro:arg name="chassis_length" default="0.42"/>
+  <xacro:arg name="chassis_width" default="0.34"/>
+  <xacro:arg name="chassis_height" default="0.12"/>
+  <xacro:arg name="wheel_radius" default="0.065"/>
+  <xacro:arg name="wheel_width" default="0.035"/>
+  <xacro:arg name="wheelbase" default="0.28"/>
+  <xacro:arg name="track_width" default="0.30"/>
+  <xacro:arg name="hardware_plugin" default="robot_hardware/RobotSystem"/>
+  <xacro:property name="L" value="$(arg chassis_length)"/>
+  <xacro:property name="W" value="$(arg chassis_width)"/>
+  <xacro:property name="H" value="$(arg chassis_height)"/>
+  <xacro:property name="R" value="$(arg wheel_radius)"/>
+  <xacro:property name="WW" value="$(arg wheel_width)"/>
+  <xacro:property name="WB" value="$(arg wheelbase)"/>
+  <xacro:property name="TW" value="$(arg track_width)"/>
+  <material name="chassis"><color rgba="0.28 0.31 0.34 1"/></material>
+  <material name="wheel"><color rgba="0.06 0.06 0.06 1"/></material>
+  <material name="sensor"><color rgba="0.95 0.38 0.08 1"/></material>
+
+  <link name="base_footprint"/>
+  <link name="base_link">
+    <inertial><mass value="4.0"/><origin xyz="0 0 0"/><inertia ixx="0.025" ixy="0" ixz="0" iyy="0.045" iyz="0" izz="0.060"/></inertial>
+    <visual><geometry><box size="${L} ${W} ${H}"/></geometry><material name="chassis"/></visual>
+    <collision><geometry><box size="${L} ${W} ${H}"/></geometry></collision>
+  </link>
+  <joint name="base_footprint_to_base_link" type="fixed"><parent link="base_footprint"/><child link="base_link"/><origin xyz="0 0 ${H/2 + R}"/></joint>
+
+  <xacro:macro name="wheel" params="name x y">
+    <link name="${name}">
+      <inertial><mass value="0.25"/><origin xyz="0 0 0"/><inertia ixx="0.0005" ixy="0" ixz="0" iyy="0.0005" iyz="0" izz="0.0005"/></inertial>
+      <visual><origin rpy="1.57079632679 0 0"/><geometry><cylinder radius="${R}" length="${WW}"/></geometry><material name="wheel"/></visual>
+      <collision><origin rpy="1.57079632679 0 0"/><geometry><cylinder radius="${R}" length="${WW}"/></geometry></collision>
+    </link>
+    <joint name="${name}_joint" type="continuous"><parent link="base_link"/><child link="${name}"/><origin xyz="${x} ${y} ${-H/2}"/><axis xyz="0 -1 0"/><limit effort="12" velocity="20"/><dynamics damping="0.05" friction="0.02"/></joint>
+  </xacro:macro>
+  <xacro:wheel name="front_left_wheel" x="${WB/2}" y="${TW/2}"/>
+  <xacro:wheel name="rear_left_wheel" x="-${WB/2}" y="${TW/2}"/>
+  <xacro:wheel name="front_right_wheel" x="${WB/2}" y="-${TW/2}"/>
+  <xacro:wheel name="rear_right_wheel" x="-${WB/2}" y="-${TW/2}"/>
+
+  <link name="camera_link"><visual><geometry><box size="0.045 0.060 0.035"/></geometry><material name="sensor"/></visual></link>
+  <joint name="camera_mount_joint" type="fixed"><parent link="base_link"/><child link="camera_link"/><origin xyz="${L/2 - 0.025} 0 ${H/2 + 0.035}"/></joint>
+  <link name="camera_optical_frame"/>
+  <joint name="camera_optical_joint" type="fixed"><parent link="camera_link"/><child link="camera_optical_frame"/><origin rpy="-1.57079632679 0 -1.57079632679"/></joint>
+
+  <link name="ultrasonic_front"><visual><geometry><cylinder radius="0.012" length="0.018"/></geometry><material name="sensor"/></visual></link>
+  <joint name="ultrasonic_front_joint" type="fixed"><parent link="base_link"/><child link="ultrasonic_front"/><origin xyz="${L/2} 0 0" rpy="0 1.57079632679 0"/></joint>
+
+  <xacro:macro name="ir" params="name x y yaw">
+    <link name="${name}"><visual><geometry><box size="0.025 0.020 0.014"/></geometry><material name="sensor"/></visual></link>
+    <joint name="${name}_joint" type="fixed"><parent link="base_link"/><child link="${name}"/><origin xyz="${x} ${y} 0" rpy="0 0 ${yaw}"/></joint>
+  </xacro:macro>
+  <xacro:ir name="ir_left" x="0" y="${W/2}" yaw="1.57079632679"/>
+  <xacro:ir name="ir_right" x="0" y="-${W/2}" yaw="-1.57079632679"/>
+  <xacro:ir name="ir_rear" x="-${L/2}" y="0" yaw="3.14159265359"/>
+
+  <ros2_control name="RobotSystem" type="system">
+    <hardware><plugin>$(arg hardware_plugin)</plugin></hardware>
+    <joint name="front_left_wheel_joint"><command_interface name="velocity"><param name="min">-20</param><param name="max">20</param></command_interface><state_interface name="velocity"/></joint>
+    <joint name="rear_left_wheel_joint"><command_interface name="velocity"><param name="min">-20</param><param name="max">20</param></command_interface><state_interface name="velocity"/></joint>
+    <joint name="front_right_wheel_joint"><command_interface name="velocity"><param name="min">-20</param><param name="max">20</param></command_interface><state_interface name="velocity"/></joint>
+    <joint name="rear_right_wheel_joint"><command_interface name="velocity"><param name="min">-20</param><param name="max">20</param></command_interface><state_interface name="velocity"/></joint>
+  </ros2_control>
+</robot>
