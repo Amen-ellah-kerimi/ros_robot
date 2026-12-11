@@ -18,6 +18,15 @@ python -m colcon build --symlink-install
 source install/setup.bash
 ```
 
+Pi / minimal ROS installs: a `ros-base`-only (or smaller) install may lack
+interface-generation and other dev packages that a desktop install includes,
+and `rosdep install` must run in a shell where Jazzy is sourced
+(`ROS_DISTRO=jazzy`) or it can silently resolve nothing. If the build fails
+with "Could not find a package configuration file provided by ..." (seen on
+the Pi with `hardware_interface` — no longer required by the scaffold — and
+`rosidl_default_generators`), install explicitly and rebuild:
+`sudo apt install ros-jazzy-rosidl-default-generators`.
+
 Validate:
 ```bash
 xacro src/robot_description/urdf/robot.urdf.xacro > /tmp/robot.urdf
