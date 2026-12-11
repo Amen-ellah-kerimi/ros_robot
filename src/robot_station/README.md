@@ -97,6 +97,9 @@ LAN via DDS. Setup on **both** machines:
    and confirm `hostname -I` shows your LAN address. Allow the ROS/Foxglove
    processes through Windows Firewall if prompted.
 
+Shortcut: `source config/env_robot.sh` on the Pi and
+`source config/env_station.sh` on the PC sets all three variables.
+
 Run perception on the Pi, station here:
 
 ```bash
