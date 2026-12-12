@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot — Live YOLO Feed</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <h1>Standalone Robot</h1>
+  <span id="conn" class="pill">connecting…</span>
+</header>
+
+<main>
+  <section class="feed">
+    <img id="video" src="/video_feed" alt="Live annotated camera feed">
+    <div class="overlay-stats">
+      <span id="ov-decision">—</span>
+      <span id="ov-fps">— fps</span>
+      <span id="ov-infer">— ms</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Status</h2>
+    <dl>
+      <dt>Camera</dt><dd id="st-camera">—</dd>
+      <dt>Model</dt><dd id="st-model">—</dd>
+      <dt>People detected</dt><dd id="st-people">—</dd>
+      <dt>Target</dt><dd id="st-target">—</dd>
+      <dt>Decision</dt><dd id="st-decision">—</dd>
+      <dt>Mode</dt><dd id="st-mode">—</dd>
+      <dt>Arduino</dt><dd id="st-arduino">—</dd>
+      <dt>Last command</dt><dd id="st-command">—</dd>
+    </dl>
+    <pre id="st-json"></pre>
+  </section>
+
+  <section class="panel controls">
+    <h2>Controls</h2>
+    <div class="mode-row">
+      <button id="btn-auto">Enable AUTO follow</button>
+      <button id="btn-manual">MANUAL mode</button>
+      <span id="mode-note">Auto is OFF until you enable it.</span>
+    </div>
+    <div class="pad">
+      <span></span>
+      <button data-action="FORWARD" class="hold">▲ Forward</button>
+      <span></span>
+      <button data-action="LEFT" class="hold">◀ Left</button>
+      <button data-action="STOP" id="btn-stop" class="stop">■ STOP</button>
+      <button data-action="RIGHT" class="hold">Right ▶</button>
+      <span></span>
+      <button data-action="BACKWARD" class="hold">▼ Backward</button>
+      <span></span>
+    </div>
+    <p class="hint">Hold a direction button to keep moving (release = STOP).
+       Manual commands expire after ~1 s without a re-send.</p>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+"""Arduino serial hardware interface."""
