@@ -29,6 +29,13 @@
 #   profile first:  nmcli connection delete robot-ap
 # - All workshop Pis may share the same AP password; the SSID (and
 #   hostname) is what tells them apart.
+# Refuse to be sourced: `exit` below would close the caller's shell and
+# `set -u` would leak into it. Always run it in its own shell.
+if [[ "${BASH_SOURCE[0]:-}" != "${0:-}" ]]; then
+  echo "ERROR: don't source this script; run it: sudo bash ${BASH_SOURCE[0]} --apply" >&2
+  return 1 2>/dev/null || exit 1
+fi
+
 set -u
 
 APPLY=0
@@ -60,7 +67,7 @@ echo "Local AP:     SSID=$SSID  password=$AP_PASSWORD  dashboard=http://10.42.0.
 
 if [ "$APPLY" -ne 1 ]; then
   echo "DRY-RUN: nothing changed. Re-run as root to apply:"
-  echo "  sudo bash $0 --apply"
+  echo "  sudo bash ${BASH_SOURCE[0]} --apply"
   exit 0
 fi
 
