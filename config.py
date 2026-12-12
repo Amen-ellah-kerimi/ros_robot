@@ -57,6 +57,10 @@ class Config:
     camera_width: int = 640
     camera_height: int = 480
     camera_fps: int = 30
+    # Our camera stand holds the camera upside down, so frames are rotated
+    # 180 degrees at capture (before inference/annotation/following).
+    # Disable with ROBOT_CAMERA_ROTATE_180=0 or --no-rotate-180.
+    camera_rotate_180: bool = True
     synthetic: bool = False
 
     # YOLO (must match the bundled ONNX model interface)
@@ -115,6 +119,7 @@ class Config:
         cfg.camera_width = _env_int("ROBOT_CAMERA_WIDTH", cfg.camera_width)
         cfg.camera_height = _env_int("ROBOT_CAMERA_HEIGHT", cfg.camera_height)
         cfg.camera_fps = _env_int("ROBOT_CAMERA_FPS", cfg.camera_fps)
+        cfg.camera_rotate_180 = _env_bool("ROBOT_CAMERA_ROTATE_180", cfg.camera_rotate_180)
         cfg.model_path = _env("ROBOT_MODEL_PATH", cfg.model_path)
         cfg.image_size = _env_int("ROBOT_IMAGE_SIZE", cfg.image_size)
         cfg.confidence_threshold = _env_float("ROBOT_CONFIDENCE", cfg.confidence_threshold)

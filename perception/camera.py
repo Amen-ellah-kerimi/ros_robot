@@ -24,14 +24,26 @@ logger = logging.getLogger("camera")
 # Generates a moving pattern at roughly the configured frame rate.
 
 
+def rotate_frame(frame, rotate_180: bool):
+    """Rotate a frame 180 degrees (camera mounted upside down on its stand).
+
+    Applied at capture, before inference/annotation/following, so every
+    downstream consumer sees the same upright image.
+    """
+    if not rotate_180 or frame is None:
+        return frame
+    return cv2.rotate(frame, cv2.ROTATE_180)
+
+
 class LatestFrameCamera:
     def __init__(self, device="/dev/video0", width=640, height=480, fps=30,
-                 synthetic=False):
+                 synthetic=False, rotate_180=False):
         self.device = device
         self.width = width
         self.height = height
         self.fps = max(1, fps)
         self.synthetic = synthetic
+        self.rotate_180 = rotate_180
         self._cond = threading.Condition()
         self._frame: Optional[np.ndarray] = None
         self._seq = 0
@@ -95,7 +107,7 @@ class LatestFrameCamera:
             cv2.rectangle(frame, (x, 120), (x + 80, 320), (0, 200, 255), 3)
             cv2.putText(frame, f"SYNTHETIC frame {frame_no}", (20, 40),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
-            self._set(frame, connected=True, error="synthetic camera")
+            self._set(rotate_frame(frame, self.rotate_180), connected=True, error="synthetic camera")
             frame_no += 1
             remaining = 1.0 / self.fps - (time.monotonic() - started)
             if remaining > 0:
@@ -141,6 +153,6 @@ class LatestFrameCamera:
                 self._stop.wait(0.1)
                 continue
             failures = 0
-            self._set(frame, connected=True)
+            self._set(rotate_frame(frame, self.rotate_180), connected=True)
         if cap is not None:
             cap.release()

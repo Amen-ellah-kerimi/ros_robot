@@ -187,6 +187,8 @@ def parse_args(argv=None):
     parser.add_argument("--arduino-protocol", default=None, choices=["csv", "legacy_char"])
     parser.add_argument("--no-arduino", action="store_true")
     parser.add_argument("--synthetic", action="store_true", help="test pattern camera (no USB cam)")
+    parser.add_argument("--rotate-180", action=argparse.BooleanOptionalAction, default=None,
+                        help="rotate frames 180 degrees at capture (default: on, upside-down stand)")
     return parser.parse_args(argv)
 
 
@@ -203,6 +205,7 @@ def main(argv=None):
     if args.arduino_protocol: cfg.arduino_protocol = args.arduino_protocol
     if args.no_arduino: cfg.arduino_enabled = False
     if args.synthetic: cfg.synthetic = True; cfg.camera_device = "synthetic"
+    if args.rotate_180 is not None: cfg.camera_rotate_180 = args.rotate_180
     cfg.validate()
 
     state = RobotState(autofollow_enabled=cfg.autofollow_enabled,
@@ -222,12 +225,14 @@ def main(argv=None):
 
     camera = LatestFrameCamera(device=cfg.camera_device, width=cfg.camera_width,
                                height=cfg.camera_height, fps=cfg.camera_fps,
-                               synthetic=cfg.synthetic).start()
+                               synthetic=cfg.synthetic,
+                               rotate_180=cfg.camera_rotate_180).start()
     worker = InferenceWorker(cfg, camera, detector, follower, arduino, state)
     worker.start()
 
     config_summary = {
         "camera_device": cfg.camera_device, "synthetic": cfg.synthetic,
+        "camera_rotate_180": cfg.camera_rotate_180,
         "confidence_threshold": cfg.confidence_threshold,
         "deadzone_frac": cfg.deadzone_frac,
         "close_box_height_frac": cfg.close_box_height_frac,

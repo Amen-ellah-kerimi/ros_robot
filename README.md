@@ -62,6 +62,7 @@ python3 app.py --synthetic --no-arduino --port 5055
 |---|---|---|
 | `ROBOT_CAMERA` | `/dev/video0` | V4L2 device, or `synthetic` |
 | `ROBOT_CAMERA_WIDTH/HEIGHT/FPS` | `640/480/30` | requested capture mode |
+| `ROBOT_CAMERA_ROTATE_180` | `1` (on) | rotate frames 180° at capture — our stand holds the camera upside down; applied before inference/streaming. Disable: `0` or `--no-rotate-180` |
 | `ROBOT_MODEL_PATH` | auto (see `models/README.md`) | YOLO ONNX weights |
 | `ROBOT_CONFIDENCE` | `0.70` | detector threshold (reference value) |
 | `ROBOT_MIN_CONFIDENCE` | `0.60` | follower gate (≤ detector threshold) |

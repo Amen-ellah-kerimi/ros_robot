@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from hardware.arduino import ArduinoSerial, format_command
+from perception.camera import rotate_frame
 from perception.detector import IMAGE_SIZE, OnnxPersonDetector, preprocess
 
 
@@ -19,6 +20,14 @@ class FakeSerial:
 
     def close(self):
         pass
+
+
+def test_rotate_frame_180():
+    frame = np.arange(6, dtype=np.uint8).reshape(2, 3, 1).repeat(3, axis=2)
+    rotated = rotate_frame(frame, True)
+    assert rotated.shape == frame.shape
+    assert (rotated == frame[::-1, ::-1]).all()
+    assert rotate_frame(frame, False) is frame
 
 
 def test_format_csv():
