@@ -86,6 +86,12 @@ class Config:
     forward_speed: int = 140
     backward_speed: int = 120
     turn_speed: int = 120
+    # Optional IMU bearing compensation (STUDENT_GUIDE §9): gyro-Z telemetry
+    # only corrects the person's bearing for rotation during inference.
+    # Automatically disabled whenever telemetry is unavailable/stale;
+    # ROBOT_IMU_COMPENSATION=0 turns it off entirely.
+    imu_bearing_compensation: bool = True
+    imu_hfov_deg: float = 65.0  # assumed horizontal FOV used for the correction
 
     # Arduino serial
     arduino_port: str = ""  # empty = auto-detect ttyACM*/ttyUSB*
@@ -135,6 +141,9 @@ class Config:
         cfg.close_box_height_frac = _env_float("ROBOT_CLOSE_HEIGHT_FRAC", cfg.close_box_height_frac)
         cfg.forward_speed = _env_int("ROBOT_FORWARD_SPEED", cfg.forward_speed)
         cfg.turn_speed = _env_int("ROBOT_TURN_SPEED", cfg.turn_speed)
+        cfg.imu_bearing_compensation = _env_bool(
+            "ROBOT_IMU_COMPENSATION", cfg.imu_bearing_compensation)
+        cfg.imu_hfov_deg = _env_float("ROBOT_IMU_HFOV_DEG", cfg.imu_hfov_deg)
         cfg.arduino_port = _env("ROBOT_ARDUINO_PORT", cfg.arduino_port)
         cfg.arduino_baud = _env_int("ROBOT_ARDUINO_BAUD", cfg.arduino_baud)
         cfg.arduino_protocol = _env("ROBOT_ARDUINO_PROTOCOL", cfg.arduino_protocol)
@@ -154,6 +163,8 @@ class Config:
             raise ValueError("deadzone_frac must be in [0, 0.5)")
         if not (0.0 < self.close_box_height_frac <= 1.0):
             raise ValueError("close_box_height_frac must be in (0, 1]")
+        if not (10.0 <= self.imu_hfov_deg <= 360.0):
+            raise ValueError("imu_hfov_deg must be in [10, 360]")
         for name in ("forward_speed", "backward_speed", "turn_speed"):
             if not (0 <= getattr(self, name) <= 255):
                 raise ValueError(f"{name} must be a PWM value in [0, 255]")

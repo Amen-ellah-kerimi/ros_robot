@@ -245,22 +245,34 @@ ethernet, or delete the AP profile with `nmcli connection delete robot-ap`.)
 
 ## 9. Does the Python code use the IMU data?
 
-**It receives and displays it; it does not control anything with it (yet).**
+**Yes — lightly, optionally, and it falls back to exactly the old
+behaviour whenever IMU data is unavailable.**
 
 - **On the Nano (v2):** MPU6050 gyro-Z is deadbanded (±0.5 °/s), integrated
   with sample dt into an angle, and streamed as `TEL,...,z=<deg>,...` @10 Hz.
 - **On the Pi:** `hardware/arduino.py::parse_telemetry_line` parses `z=` into
-  `telemetry["angle_z_deg"]`, exposed via `/api/status` and shown on the
-  dashboard *Arduino sensors* tile ("heading Z …°"). That is the extent of
-  consumption today — `navigation/person_follower.py` and the arbitration in
-  `app.py` never read it. Turns are still open-loop timed pivots.
-- **Caveats for student experiments:** that angle is integrated yaw *rate*,
-  so it drifts over time and resets at every boot/calibration; there is no
-  timestamp sync with camera frames yet. The planned v3 directions
-  (rotation-compensated bearing → closed-loop turns → EKF fusion) are
-  written up in `firmware/README.md`. A good first student experiment:
-  log `angle_z_deg` against frame times from `/api/status` while the robot
-  pivots, and check how well Δz predicts the following frame's bearing shift.
+  `telemetry["angle_z_deg"]` (dashboard *heading Z*, `/api/status`), and the
+  reader keeps a ~30 s timestamped yaw history. `app.py` asks
+  `yaw_change_since(frame_timestamp)` and passes it to the follower, which
+  rotates the measured bearing by that Δyaw (capped at ±10°, using an
+  assumed 65° horizontal FOV) before applying the dead zone. Because
+  inference takes 100s of ms while the robot may be mid-pivot, this stops
+  decisions being made on a stale bearing.
+- **Optional / safe by construction:** compensation is `None` — i.e.
+  *identical to the pre-IMU behaviour* — whenever Arduino is disabled
+  (`--no-arduino`), telemetry is missing/stale (>3 s), the history doesn't
+  reach back to the frame, or the change is implausible (>45°). Manual mode
+  is unaffected (manual commands override the follower). Turn it off
+  entirely with `ROBOT_IMU_COMPENSATION=0`; `ROBOT_IMU_HFOV_DEG` adjusts
+  the assumed camera FOV. Turns are still open-loop pivots — this only
+  sharpens *which* pivot/forward decision is made.
+- **Caveats:** the angle is integrated yaw *rate*, so it drifts over
+  minutes and resets every boot/calibration (fine over a <1 s inference
+  window); +z is assumed yaw-left — if your IMU is mounted flipped, set
+  `ROBOT_IMU_COMPENSATION=0`. Fuller fusion (closed-loop turns, EKF) is
+  the v3 roadmap in `firmware/README.md`. Student experiment: compare
+  `offset_frac_compensated` vs raw `offset_frac` in `/api/status` decisions
+  while the robot pivots.
 
 ## 10. Known limitations (be straight about these)
 

@@ -37,6 +37,7 @@ import glob
 import logging
 import threading
 import time
+from collections import deque
 
 logger = logging.getLogger("arduino")
 
@@ -129,6 +130,7 @@ class ArduinoSerial:
         self._expects_lines = False
         self._telemetry = {}
         self._last_telemetry_at = None
+        self._yaw_history = deque(maxlen=300)  # (monotonic_ts, angle_z_deg), ~30 s @10 Hz
         self._last_firmware_line = ""
         self._last_ack = ""
         self._fault = ""
@@ -190,6 +192,7 @@ class ArduinoSerial:
             self._ready = not self._expects_lines
             self._telemetry = {}
             self._last_telemetry_at = None
+            self._yaw_history.clear()
             self._last_firmware_line = ""
             self._last_ack = ""
             self._fault = ""
@@ -241,7 +244,7 @@ class ArduinoSerial:
                 text = str(line)
             self._handle_firmware_line(text)
 
-    def _handle_firmware_line(self, text: str):
+    def _handle_firmware_line(self, text: str, monotonic_ts=None):
         text = (text or "").strip()
         if not text:
             return
@@ -256,11 +259,42 @@ class ArduinoSerial:
             elif text.startswith("TEL,"):
                 parsed = parse_telemetry_line(text)
                 if parsed is not None:
+                    ts = time.monotonic() if monotonic_ts is None else monotonic_ts
                     self._telemetry.update(parsed)
-                    self._last_telemetry_at = time.monotonic()
+                    self._last_telemetry_at = ts
+                    if "angle_z_deg" in parsed:
+                        self._yaw_history.append((ts, float(parsed["angle_z_deg"])))
                     self._ready = True
             elif text.startswith(("OK ", "BLOCKED", "ERR")):
                 self._last_ack = text[:120]
+
+    def yaw_change_since(self, ts: float):
+        """Gyro-Z angle change (deg) since monotonic time ``ts``, or None.
+
+        Latest buffered angle minus the last sample at/before ``ts``.
+        Returns None (caller must fall back to no compensation) when
+        telemetry is unavailable, stale (>3 s), does not reach back to
+        ``ts``, or the change is implausibly large (>45 deg). This is
+        the optional IMU input for bearing compensation only; nothing
+        else in the app depends on it.
+        """
+        with self._state_lock:
+            samples = list(self._yaw_history)
+            last_at = self._last_telemetry_at
+        if not samples or last_at is None:
+            return None
+        if time.monotonic() - last_at > 3.0:
+            return None
+        before = None
+        for sample_ts, angle in samples:
+            if sample_ts <= ts:
+                before = angle
+            else:
+                break
+        if before is None:
+            return None
+        delta = samples[-1][1] - before
+        return delta if abs(delta) <= 45.0 else None
 
     def _stop_reader(self):
         stop = self._reader_stop

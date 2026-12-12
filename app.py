@@ -112,8 +112,15 @@ class InferenceWorker(threading.Thread):
                     detections = []
                 inference_ms = (time.perf_counter() - started) * 1000.0
 
+            # Optional IMU: yaw change since this frame was captured.
+            # None whenever Arduino/telemetry is unavailable or stale, in
+            # which case the follower behaves exactly as before.
+            yaw_delta = None
+            if self.cfg.imu_bearing_compensation and _ts:
+                yaw_delta = self.arduino.yaw_change_since(_ts)
             decision = self.follower.decide(
-                detections, frame.shape[1], frame.shape[0]).to_dict()
+                detections, frame.shape[1], frame.shape[0],
+                yaw_delta_deg=yaw_delta, hfov_deg=self.cfg.imu_hfov_deg).to_dict()
             self._last_decision = decision
             self._last_arbitrate_at = now
             self._arbitrate(decision)
@@ -250,6 +257,8 @@ def main(argv=None):
         "close_box_height_frac": cfg.close_box_height_frac,
         "autofollow_at_start": cfg.autofollow_enabled,
         "arduino_protocol": cfg.arduino_protocol,
+        "imu_bearing_compensation": cfg.imu_bearing_compensation,
+        "imu_hfov_deg": cfg.imu_hfov_deg,
     }
     app = create_app(state, arduino, config_summary)
 

@@ -1,5 +1,6 @@
 import queue
 import threading
+import time
 
 import numpy as np
 import pytest
@@ -208,6 +209,20 @@ def test_arduino_reader_death_reopens_on_next_send():
         assert created[-1].writes[-1] == b"CMD,FORWARD,120\n"
     finally:
         arduino.disconnect()
+
+
+def test_yaw_change_since_optional_imu():
+    arduino = ArduinoSerial(enabled=False)  # no port: IMU simply unavailable
+    assert arduino.yaw_change_since(time.monotonic()) is None
+    t0 = time.monotonic()
+    arduino._handle_firmware_line("TEL,dist=50.0,z=10.0,blocked=0,moving=0",
+                                  monotonic_ts=t0)
+    arduino._handle_firmware_line("TEL,dist=50.0,z=16.5,blocked=0,moving=0",
+                                  monotonic_ts=t0 + 0.2)
+    assert arduino.yaw_change_since(t0) == 6.5
+    assert arduino.yaw_change_since(t0 - 1.0) is None  # before buffered history
+    arduino._last_telemetry_at = t0 - 10.0  # stale telemetry -> no compensation
+    assert arduino.yaw_change_since(t0) is None
 
 
 def test_real_model_loads_and_detects_on_blank():

@@ -95,7 +95,8 @@ class PersonFollower:
         return selected, False
 
     def decide(self, detections: Sequence, frame_width: int, frame_height: int,
-               now: Optional[float] = None) -> MovementCommand:
+               now: Optional[float] = None, yaw_delta_deg: Optional[float] = None,
+               hfov_deg: float = 65.0) -> MovementCommand:
         if now is None:
             now = time.monotonic()
         if frame_width <= 0 or frame_height <= 0:
@@ -113,8 +114,19 @@ class PersonFollower:
         target["offset_frac"] = float((selected.center_x - frame_width / 2.0) / frame_width)
         if height_frac >= self.close_box_height_frac:
             return MovementCommand("STOP", 0, "person_close_standoff_proxy", target)
-        if target["offset_frac"] < -self.deadzone_frac:
+        # Optional IMU bearing compensation: rotate the measured offset by
+        # the yaw change since the frame was captured (robot may have turned
+        # during inference). Capped at ±10° so it can only nudge decisions
+        # near the dead-zone edge; None (no/stale IMU) leaves behaviour
+        # exactly as without it. Sign: +z = yaw left (CCW), which shifts a
+        # fixed person rightward in the image.
+        offset_frac = target["offset_frac"]
+        if yaw_delta_deg is not None and hfov_deg and hfov_deg > 0:
+            clamped = max(-10.0, min(10.0, float(yaw_delta_deg)))
+            offset_frac += clamped / float(hfov_deg)
+            target["offset_frac_compensated"] = float(offset_frac)
+        if offset_frac < -self.deadzone_frac:
             return MovementCommand("LEFT", self.turn_speed, "person_left_of_deadzone", target)
-        if target["offset_frac"] > self.deadzone_frac:
+        if offset_frac > self.deadzone_frac:
             return MovementCommand("RIGHT", self.turn_speed, "person_right_of_deadzone", target)
         return MovementCommand("FORWARD", self.forward_speed, "person_centred_far_enough", target)

@@ -62,6 +62,22 @@ def test_default_follower_has_no_visual_standoff():
     assert cmd.action == "RIGHT"
 
 
+def test_imu_yaw_compensation_is_optional_and_capped():
+    f = PersonFollower()
+    # centre x=384 -> raw offset +0.10 (inside the 0.12 dead zone): FORWARD
+    near_right = det(384)
+    assert f.decide([near_right], W, H, now=0.0).action == "FORWARD"
+    assert f.decide([near_right], W, H, now=0.0, yaw_delta_deg=None).action == "FORWARD"
+    # Robot yawed left (+z) during inference: person is now further right.
+    # +13° is capped to +10° -> +10/65 = +0.154 -> offset 0.254 -> RIGHT.
+    cmd = f.decide([det(384)], W, H, now=0.1, yaw_delta_deg=13.0, hfov_deg=65.0)
+    assert cmd.action == "RIGHT"
+    assert abs(cmd.target["offset_frac_compensated"] - 0.254) < 0.01
+    # Mirror image on the left.
+    cmd = f.decide([det(256)], W, H, now=0.2, yaw_delta_deg=-13.0, hfov_deg=65.0)
+    assert cmd.action == "LEFT"
+
+
 def test_largest_person_selected():
     f = follower()
     small_right = det(500, w=60, h=120)
