@@ -225,6 +225,17 @@ def test_yaw_change_since_optional_imu():
     assert arduino.yaw_change_since(t0) is None
 
 
+def test_camera_rotate_default_off_with_env_override(monkeypatch):
+    from config import Config
+
+    monkeypatch.delenv("ROBOT_CAMERA_ROTATE_180", raising=False)
+    assert Config.from_env().camera_rotate_180 is False
+    monkeypatch.setenv("ROBOT_CAMERA_ROTATE_180", "1")
+    assert Config.from_env().camera_rotate_180 is True
+    monkeypatch.setenv("ROBOT_CAMERA_ROTATE_180", "0")
+    assert Config.from_env().camera_rotate_180 is False
+
+
 def test_real_model_loads_and_detects_on_blank():
     detector = OnnxPersonDetector(resolve_model())
     frame = np.zeros((480, 640, 3), dtype=np.uint8)

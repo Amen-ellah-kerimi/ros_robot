@@ -43,7 +43,7 @@ class LatestFrameCamera:
         height=480,
         fps=30,
         synthetic=False,
-        rotate_180=True,
+        rotate_180=False,
     ):
         self.device = device
         self.width = width

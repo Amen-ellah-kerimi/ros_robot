@@ -184,7 +184,7 @@ ROBOT_AUTOFOLLOW=1 python3 app.py                 # start in AUTO
 python3 app.py --no-arduino                       # perception/dashboard only
 python3 app.py --synthetic --no-arduino --port 5055   # headless, no hardware
 ROBOT_CAMERA=/dev/video1 python3 app.py           # camera enumerated elsewhere
-ROBOT_CAMERA_ROTATE_180=0 python3 app.py          # camera mounted upright
+ROBOT_CAMERA_ROTATE_180=1 python3 app.py          # ONLY if the feed is upside-down (default off for the current camera)
 ROBOT_ARDUINO_PORT=/dev/ttyUSB0 python3 app.py    # pin the serial port
 ROBOT_FORWARD_SPEED=100 ROBOT_TURN_SPEED=90 python3 app.py   # gentler first AUTO test
 
@@ -227,7 +227,7 @@ vcgencmd get_throttled        # 0x0 = healthy; bit0/16 set = undervoltage happen
 | Present but app says cannot open `/dev/video0` | Enumerated as `/dev/video1` (order shifted) | `ls /dev/video*` (ignore internal `video19+` ISP nodes); run with `ROBOT_CAMERA=/dev/video1` or the `/dev/v4l/by-id/...` path |
 | Direct test works, app doesn't | App already running elsewhere (duplicate instance) or app stopped needed first | One instance only; the device is exclusive — stop other runs (`sudo fuser -v /dev/video0`) |
 | Works, then dies minutes later | Kernel `USB disconnect` in dmesg: cable tugged by stand/motion, or power sag under motor load | Strain-relieve/secure the cable; correlate with motor runs + `get_throttled`; separate/stronger Pi supply (5 V/5 A), powered hub test |
-| Black or wrong-way picture, Camera=connected | Lens covered / mounted facing body / upside-down stand | Check mount and lens; `ROBOT_CAMERA_ROTATE_180=0/1` to match the mount |
+| Upside-down or wrong-way picture, Camera=connected | Lens covered, mounted facing body, or rotation setting doesn't match the mount | Check mount/lens; rotation defaults **off** for the current (upright) camera — set `ROBOT_CAMERA_ROTATE_180=1` only if the feed is upside-down, then verify a person on the robot's left appears on the **left** of the feed before AUTO (a flipped feed steers the wrong way) |
 | `camera read failed` in Camera tile | Device opened but frames stopped (same disconnect family) | dmesg timeline above; replug, then single-instance retest |
 
 ## 8. Deploying to several Pis (SD clones + local AP)

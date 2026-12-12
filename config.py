@@ -57,10 +57,13 @@ class Config:
     camera_width: int = 640
     camera_height: int = 480
     camera_fps: int = 30
-    # Our camera stand holds the camera upside down, so frames are rotated
-    # 180 degrees at capture (before inference/annotation/following).
-    # Disable with ROBOT_CAMERA_ROTATE_180=0 or --no-rotate-180.
-    camera_rotate_180: bool = True
+    # Frames are NOT rotated by default: the current (replacement) camera is
+    # mounted upright. The original camera sat upside-down on its stand and
+    # needed a 180-degree rotation at capture (before inference/following);
+    # enable that only for an inverted mount with ROBOT_CAMERA_ROTATE_180=1
+    # or --rotate-180. Always verify in the dashboard that a person on the
+    # robot's left appears on the left of the feed before AUTO follow.
+    camera_rotate_180: bool = False
     synthetic: bool = False
 
     # YOLO (must match the bundled ONNX model interface)

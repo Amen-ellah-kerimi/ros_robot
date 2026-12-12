@@ -207,7 +207,7 @@ def parse_args(argv=None):
     parser.add_argument("--no-arduino", action="store_true")
     parser.add_argument("--synthetic", action="store_true", help="test pattern camera (no USB cam)")
     parser.add_argument("--rotate-180", action=argparse.BooleanOptionalAction, default=None,
-                        help="rotate frames 180 degrees at capture (default: on, upside-down stand)")
+                        help="rotate frames 180 degrees at capture (default: off; enable only for upside-down mounts)")
     return parser.parse_args(argv)
 
 
