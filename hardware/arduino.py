@@ -212,11 +212,26 @@ class ArduinoSerial:
         with self._state_lock:
             return bool(self._ready)
 
+    def _reader_dead_locked(self) -> bool:
+        """True if a line-reading port's reader thread has died (USB drop).
+
+        Caller must hold ``_lock``. A dead reader means telemetry has
+        stopped and writes may go nowhere, so ``send`` drops the port
+        and reopens it instead of trusting the stale handle.
+        """
+        return (self._ser is not None and self._expects_lines
+                and self._reader_thread is not None
+                and not self._reader_thread.is_alive()
+                and not (self._reader_stop is not None
+                         and self._reader_stop.is_set()))
+
     def _read_loop(self, ser, stop):
         while not stop.is_set():
             try:
                 line = ser.readline()
             except Exception:  # noqa: BLE001 - port closed/dropped
+                with self._state_lock:
+                    self._ready = False
                 break
             if not line:
                 continue  # pyserial read timeout: just re-check stop
@@ -298,6 +313,20 @@ class ArduinoSerial:
             if (not force and self._last_sent == (action, speed)
                     and now - self._last_sent_at < self.heartbeat_s):
                 return False
+            if self._reader_dead_locked():
+                logger.warning("Arduino reader thread died; reopening port")
+                try:
+                    self._ser.close()
+                except Exception:  # noqa: BLE001 - already gone
+                    pass
+                self._ser = None
+                self._connected = False
+                self._expects_lines = False
+                self._last_sent = None
+                self._last_connect_attempt = 0.0  # reopen now, don't wait out the throttle
+                self._stop_reader()
+                with self._state_lock:
+                    self._ready = False
             if self._ser is None and not self._connect_locked():
                 return False
             if self.require_ready and self._expects_lines and action != "STOP" \
@@ -341,6 +370,8 @@ class ArduinoSerial:
             sent_count = self._sent_count
             last_error = self._last_error
             expects_lines = self._expects_lines
+            reader_alive = bool(self._reader_thread is not None
+                                and self._reader_thread.is_alive())
         with self._state_lock:
             telemetry = dict(self._telemetry)
             telemetry_age = (None if self._last_telemetry_at is None else
@@ -356,6 +387,7 @@ class ArduinoSerial:
             "baud": self.baud,
             "protocol": self.protocol,
             "ready": ready,
+            "reader_alive": reader_alive,
             "expects_firmware_lines": expects_lines,
             "telemetry": telemetry,
             "telemetry_age_s": telemetry_age,

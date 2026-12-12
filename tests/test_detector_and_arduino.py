@@ -45,6 +45,16 @@ class FakeSerialWithLines(FakeSerial):
         pass
 
 
+class CrashingSerial(FakeSerialWithLines):
+    """Fake serial whose reader thread dies immediately (USB drop)."""
+
+    def readline(self):
+        raise OSError("device gone")
+
+    def close(self):
+        self.closed = True
+
+
 def test_rotate_frame_180():
     frame = np.arange(6, dtype=np.uint8).reshape(2, 3, 1).repeat(3, axis=2)
     rotated = rotate_frame(frame, True)
@@ -161,6 +171,41 @@ def test_arduino_telemetry_reaches_status():
         assert arduino.status()["fault"] == "FAULT,mpu_init"
         assert arduino.status()["ready"] is False
         assert arduino.send("FORWARD", 120, force=True) is False
+    finally:
+        arduino.disconnect()
+
+
+def test_arduino_reader_death_reopens_on_next_send():
+    created = []
+
+    def factory(port, baud):
+        ser = CrashingSerial() if not created else FakeSerialWithLines()
+        created.append(ser)
+        return ser
+
+    arduino = ArduinoSerial(port="/dev/fake", enabled=True,
+                            serial_factory=factory)
+    try:
+        for _ in range(100):
+            if not arduino.status()["reader_alive"]:
+                break
+            threading.Event().wait(0.01)
+        assert arduino.status()["reader_alive"] is False
+        assert arduino.status()["ready"] is False
+        # STOP always attempted: it must reopen the port first
+        assert arduino.send("STOP", 0, force=True) is True
+        assert getattr(created[0], "closed", False) is True
+        assert len(created) >= 2
+        assert created[-1].writes == [b"CMD,STOP,0\n"]
+        # And the reopened link becomes fully usable once READY arrives
+        created[-1].push("READY,MPU_OK")
+        for _ in range(100):
+            if arduino.status()["ready"]:
+                break
+            threading.Event().wait(0.01)
+        assert arduino.status()["ready"] is True
+        assert arduino.send("FORWARD", 120, force=True) is True
+        assert created[-1].writes[-1] == b"CMD,FORWARD,120\n"
     finally:
         arduino.disconnect()
 
