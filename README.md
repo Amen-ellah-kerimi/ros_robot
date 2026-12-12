@@ -56,6 +56,11 @@ Headless/no-camera test anywhere:
 python3 app.py --synthetic --no-arduino --port 5055
 ```
 
+**Students start here: `STUDENT_GUIDE.md`** — ordered test ladder
+(camera → serial → sensors → motors → manual → AUTO), run/test command
+cheat sheet, camera & serial debugging tables, sensor-connectivity
+checks, and what the Python does (and doesn't yet) do with IMU data.
+
 Multi-Pi deployment (SD-card cloning, per-Pi unique hostname/AP
 SSID `Robot-<id>`, dashboard on the robot's own AP, and the simple
 Pi→Arduino move demo): see `DEPLOYMENT.md`.
