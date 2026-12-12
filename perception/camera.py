@@ -36,8 +36,15 @@ def rotate_frame(frame, rotate_180: bool):
 
 
 class LatestFrameCamera:
-    def __init__(self, device="/dev/video0", width=640, height=480, fps=30,
-                 synthetic=False, rotate_180=False):
+    def __init__(
+        self,
+        device="/dev/video0",
+        width=640,
+        height=480,
+        fps=30,
+        synthetic=False,
+        rotate_180=True,
+    ):
         self.device = device
         self.width = width
         self.height = height
@@ -105,9 +112,20 @@ class LatestFrameCamera:
             frame[:] = (40, 90, 40)
             x = int((frame_no * 7) % max(1, self.width - 120))
             cv2.rectangle(frame, (x, 120), (x + 80, 320), (0, 200, 255), 3)
-            cv2.putText(frame, f"SYNTHETIC frame {frame_no}", (20, 40),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
-            self._set(rotate_frame(frame, self.rotate_180), connected=True, error="synthetic camera")
+            cv2.putText(
+                frame,
+                f"SYNTHETIC frame {frame_no}",
+                (20, 40),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.8,
+                (255, 255, 255),
+                2,
+            )
+            self._set(
+                rotate_frame(frame, self.rotate_180),
+                connected=True,
+                error="synthetic camera",
+            )
             frame_no += 1
             remaining = 1.0 / self.fps - (time.monotonic() - started)
             if remaining > 0:
@@ -131,15 +149,23 @@ class LatestFrameCamera:
             if cap is None:
                 cap = self._open()
                 if cap is None:
-                    self._set(None, connected=False,
-                              error=f"cannot open camera device {self.device!r}")
-                    logger.warning("Cannot open camera %s; retrying in 1 s", self.device)
+                    self._set(
+                        None,
+                        connected=False,
+                        error=f"cannot open camera device {self.device!r}",
+                    )
+                    logger.warning(
+                        "Cannot open camera %s; retrying in 1 s", self.device
+                    )
                     self._stop.wait(1.0)
                     continue
-                logger.info("Opened camera %s -> %dx%d @ %.0f fps",
-                            self.device, int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
-                            int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
-                            cap.get(cv2.CAP_PROP_FPS))
+                logger.info(
+                    "Opened camera %s -> %dx%d @ %.0f fps",
+                    self.device,
+                    int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+                    int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+                    cap.get(cv2.CAP_PROP_FPS),
+                )
                 failures = 0
             ok, frame = cap.read()
             if not ok or frame is None:
