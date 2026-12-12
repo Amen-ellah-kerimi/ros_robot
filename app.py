@@ -57,6 +57,9 @@ class InferenceWorker(threading.Thread):
         self._last_placeholder_at = 0.0
         self._fps_ema = None
         self._last_frame_at = None
+        self._last_decision = {"action": "STOP", "speed": 0,
+                               "reason": "not_started", "target": None}
+        self._last_arbitrate_at = 0.0
 
     def stop(self):
         self._stop_event.set()
@@ -77,6 +80,13 @@ class InferenceWorker(threading.Thread):
                 self._stop_event.wait(0.05)
                 continue
             if seq == self._last_seq:
+                # No new frame (slow inference on the Pi): still re-arbitrate
+                # the last decision a few times a second. AUTO motion commands
+                # must keep feeding the Arduino watchdog (~600 ms) even when
+                # a single inference takes longer than that.
+                if now - self._last_arbitrate_at >= 0.2:
+                    self._last_arbitrate_at = now
+                    self._arbitrate(self._last_decision)
                 self._stop_event.wait(0.005)
                 continue
             self._last_seq = seq
@@ -104,6 +114,8 @@ class InferenceWorker(threading.Thread):
 
             decision = self.follower.decide(
                 detections, frame.shape[1], frame.shape[0]).to_dict()
+            self._last_decision = decision
+            self._last_arbitrate_at = now
             self._arbitrate(decision)
 
             selected = None
