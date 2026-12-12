@@ -103,14 +103,17 @@ To prove Pi→Arduino→motors with the least moving parts:
    IN3/IN4 pairs in `drive()` (see top-level README, *bench test*).
 4. Only after that: `python3 app.py`, dashboard → **Enable AUTO
    follow** — the follower then issues the same `CMD,...` commands
-   from live person detections. The close-distance proxy
-   (`ROBOT_CLOSE_HEIGHT_FRAC`) is uncalibrated: tune it in open
-   space with wheels up first.
+   from live person detections, at any detection distance: the
+   visual standoff proxy defaults OFF (`ROBOT_CLOSE_HEIGHT_FRAC=1.0`)
+   and the calibrated Arduino ultrasonic gate (≤13 cm) stops the
+   approach. First AUTO run: open space, spotter at the motor
+   power, slow speeds (see above).
 
 ## What is NOT in yet (handover honesty)
 
 - IMU/camera fusion (v3 roadmap in `firmware/README.md`): gyro-Z is
   streamed as telemetry only; turns are open-loop pivots.
-- v2 on-robot bench test (direction polarity, sonar gate behaviour)
-  still to be done on the real hardware.
-- Person distance is a box-height proxy, not metres.
+- v2 full AUTO-follow approach test on the real robot (turn →
+  approach → ultrasonic stop at ≤13 cm) still to be run; boot,
+  telemetry, manual control and the scripted move sequence are
+  already verified on hardware at 9600 baud.

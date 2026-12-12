@@ -10,17 +10,20 @@ Strategy (documented, deliberately simple):
   perception node used. Until re-selection, decisions are STOP.
 - Direction: horizontal offset of the box centre from the image centre,
   with a dead zone of ``deadzone_frac`` of the width on each side.
-- Distance: NOT measured. The only signal is apparent box height as a
-  fraction of frame height. height_frac >= ``close_box_height_frac`` is
-  treated as "close enough" -> STOP (conservative standoff proxy). This is
-  uncalibrated: it depends on camera FOV, person height/clothing, and how
-  much of the person is visible. Tune ``ROBOT_CLOSE_HEIGHT_FRAC`` on the
-  real robot; do not treat it as metres.
+- Distance: NOT measured by the camera. An optional visual standoff exists
+  (height_frac >= ``close_box_height_frac`` -> STOP), but it DEFAULTS TO
+  OFF (1.0: only a frame-filling box stops): the stopping authority is the
+  Arduino ultrasonic gate (<=13 cm, calibrated/tested on the prototype),
+  which blocks forward/pivot motion hardware-side regardless of what the
+  follower requests. The follower therefore keeps approaching/turning at
+  any detection distance until that gate stops it. Lower
+  ``ROBOT_CLOSE_HEIGHT_FRAC`` only for an earlier visual stop; the proxy
+  depends on camera FOV/person/occlusion and is not metres.
 
     person left of dead zone  -> LEFT
     person right of dead zone -> RIGHT
-    centred, not close        -> FORWARD
-    centred/anywhere, close   -> STOP
+    centred                   -> FORWARD (until the ultrasonic gate blocks)
+    box height >= close thres.-> STOP (only if a threshold < 1.0 is set)
     no/unreliable/lost person -> STOP
 """
 
@@ -45,7 +48,7 @@ class MovementCommand:
 
 class PersonFollower:
     def __init__(self, min_confidence=0.60, min_box_height_px=30.0,
-                 deadzone_frac=0.12, close_box_height_frac=0.55,
+                 deadzone_frac=0.12, close_box_height_frac=1.0,
                  lock_gate_frac=0.25, target_loss_timeout_s=1.0,
                  forward_speed=140, backward_speed=120, turn_speed=120):
         if not (0.0 <= deadzone_frac < 0.5):

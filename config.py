@@ -76,7 +76,11 @@ class Config:
     min_confidence: float = 0.60
     min_box_height_px: float = 30.0
     deadzone_frac: float = 0.12  # fraction of image width each side of centre
-    close_box_height_frac: float = 0.55  # box height >= this * frame height -> STOP
+    # 1.0 = visual standoff OFF (only a frame-filling box stops the follower).
+    # Stopping distance is governed by the Arduino ultrasonic gate (<=13 cm,
+    # calibrated on the prototype), not by this camera proxy. Lower it only
+    # if an earlier visual stop is wanted.
+    close_box_height_frac: float = 1.0  # box height >= this * frame height -> STOP
     lock_gate_frac: float = 0.25
     target_loss_timeout_s: float = 1.0
     forward_speed: int = 140

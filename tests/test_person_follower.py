@@ -51,6 +51,17 @@ def test_close_person_stops_even_off_centre():
     assert cmd.action == "STOP" and cmd.reason == "person_close_standoff_proxy"
 
 
+def test_default_follower_has_no_visual_standoff():
+    # Default close threshold is 1.0 (off): a large box (80% of frame
+    # height) still drives FORWARD/turns — the Arduino ultrasonic gate
+    # (<=13 cm) is the stopping authority, not the camera proxy.
+    f = PersonFollower()
+    cmd = f.decide([det(320, h=384)], W, H, now=0.0)  # height_frac = 0.8, centred
+    assert cmd.action == "FORWARD"
+    cmd = f.decide([det(480, h=384)], W, H, now=0.1)  # same size, off-centre: still turns
+    assert cmd.action == "RIGHT"
+
+
 def test_largest_person_selected():
     f = follower()
     small_right = det(500, w=60, h=120)

@@ -71,7 +71,7 @@ Pi→Arduino move demo): see `DEPLOYMENT.md`.
 | `ROBOT_CONFIDENCE` | `0.70` | detector threshold (reference value) |
 | `ROBOT_MIN_CONFIDENCE` | `0.60` | follower gate (≤ detector threshold) |
 | `ROBOT_DEADZONE` | `0.12` | centre dead zone, fraction of width each side |
-| `ROBOT_CLOSE_HEIGHT_FRAC` | `0.55` | box height ≥ this × frame height ⇒ STOP (see Limitations) |
+| `ROBOT_CLOSE_HEIGHT_FRAC` | `1.0` (off) | box height ≥ this × frame height ⇒ STOP; default off — the Arduino ultrasonic gate (≤13 cm) is the stopping authority |
 | `ROBOT_FORWARD_SPEED` / `ROBOT_TURN_SPEED` | `140` / `120` | PWM 0–255 |
 | `ROBOT_AUTOFOLLOW` | off | enable following at startup |
 | `ROBOT_ARDUINO_PORT` | auto-detect | e.g. `/dev/ttyACM0` |
@@ -88,16 +88,19 @@ with a 1 s loss wait (STOP meanwhile), then:
 |---|---|
 | person left of dead zone | `LEFT` |
 | person right of dead zone | `RIGHT` |
-| centred, box height < close threshold | `FORWARD` |
-| box height ≥ close threshold (anywhere) | `STOP` |
+| centred | `FORWARD` (at any detection distance, until the ultrasonic gate blocks) |
+| box height ≥ close threshold (anywhere) | `STOP` (only if `ROBOT_CLOSE_HEIGHT_FRAC` < 1.0 is set) |
 | no / low-confidence / tiny / lost person | `STOP` |
 
-**Person distance is not measured.** Box height is an uncalibrated standoff
-proxy (depends on FOV, true person height, occlusion). Tune
-`ROBOT_CLOSE_HEIGHT_FRAC` on the real robot; it is not metres and not a
-safety sensor. (The front ultrasonic sensor exists, but on the Arduino:
-it gates forward motion at ≤13 cm — see *Arduino serial* — and the
-follower itself does not consume it.)
+**Person distance is not measured by the camera.** By default there is no
+visual standoff stop (`ROBOT_CLOSE_HEIGHT_FRAC=1.0`, off): the follower
+keeps approaching/turning at any distance where a person is reliably
+detected, and the calibrated front ultrasonic sensor on the Arduino is
+the stopping authority — it gates forward/pivot motion at ≤13 cm
+(prototype-tested; see *Arduino serial*). Lowering
+`ROBOT_CLOSE_HEIGHT_FRAC` re-enables an earlier visual stop, but box
+height as a proxy depends on FOV/person/occlusion, is not metres, and is
+not a safety sensor.
 
 ## Arduino serial (`hardware/arduino.py`)
 
