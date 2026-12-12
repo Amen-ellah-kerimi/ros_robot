@@ -1,18 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!--
-  CycloneDDS config for the STATION side (PC, WSL2).
-  Usage:  export CYCLONEDDS_URI=file:///absolute/path/to/cyclonedds_station.xml
-
-  PREREQUISITE: WSL2 must use mirrored networking, otherwise the Pi on
-  the LAN cannot reach this WSL instance at all (default NAT mode gives
-  WSL a private 172.x address). Create C:\Users\DELL\.wslconfig with:
-      [wsl2]
-      networkingMode=mirrored
-  then shut WSL down from Windows (wsl shutdown) and reopen it. Verify with
-  `hostname -I` inside WSL: it should show your LAN address.
-
-  EDIT: replace the Peer address below with the Pi LAN IP.
-  Domain id must match ROS_DOMAIN_ID on BOTH machines (42 here).
+  PC operator-station CycloneDDS profile.
+  Keep this aligned with cyclonedds_robot.xml: no fixed peer IP or interface.
+  WSL2 users still need a network mode that allows LAN traffic to reach WSL.
 -->
 <CycloneDDS xmlns="https://cdds.io/config"
             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -20,17 +10,9 @@
                                 https://raw.githubusercontent.com/eclipse-cyclonedds/cyclonedds/master/etc/cyclonedds.xsd">
   <Domain id="42">
     <General>
-      <!-- No <Interfaces> pin here: in mirrored mode WSL sees the host's
-           adapters under varying names; CycloneDDS picks a suitable one.
-           If discovery fails, pin the Wi-Fi/Ethernet adapter name from
-           `ip addr` here, e.g. <NetworkInterface name="eth0" preferred="true"/>. -->
       <AllowMulticast>true</AllowMulticast>
     </General>
     <Discovery>
-      <Peers>
-        <!-- EDIT: LAN IP of the Raspberry Pi. -->
-        <Peer address="192.168.4.51"/>
-      </Peers>
       <ParticipantIndex auto="true"/>
     </Discovery>
   </Domain>

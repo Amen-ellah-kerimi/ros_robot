@@ -73,65 +73,53 @@ watchdog/safe-stop exist — see `robot_hardware`.
 | subscribe | `/cmd_vel` | `geometry_msgs/msg/Twist` |
 | publish (teleop) | `/cmd_vel` | `geometry_msgs/msg/Twist` |
 
-## Deployment: robot on Raspberry Pi, station on PC (DDS)
+## Deployment: Raspberry Pi robot and PC station (DDS)
 
-Intended split: the Pi runs the camera/perception (and later control/hardware);
-this PC runs `robot_station` (monitor/Foxglove/teleop). Topics then cross the
-LAN via DDS. Setup on **both** machines:
+The Pi runs the camera/perception (and later control/hardware); the PC runs
+`robot_station` (monitor/Foxglove/teleop). Both devices must be on a LAN that
+allows peer-to-peer traffic. The project no longer pins either machine's IP
+address or Wi-Fi interface in tracked CycloneDDS XML.
 
-1. Install CycloneDDS RMW (same choice both sides — mismatched RMWs cannot
-   talk to each other): `sudo apt install ros-jazzy-rmw-cyclonedds-cpp`
-   (use your Pi distro's ROS 2 package name).
-2. Export the same domain/RMW and the per-machine CycloneDDS config —
-   see `config/dds.env.example`. Edit the `<Peer address>` in
-   `config/cyclonedds_robot.xml` (Pi file) to the PC's LAN IP and in
-   `config/cyclonedds_station.xml` (PC file) to the Pi's LAN IP. Give the Pi
-   a static IP or DHCP reservation so the peer address stays valid.
-3. **WSL2 networking (required):** default WSL2 NAT mode makes this PC's ROS
-   unreachable from the LAN. Create `C:\Users\DELL\.wslconfig`:
-   ```ini
-   [wsl2]
-   networkingMode=mirrored
-   ```
-   Run `wsl --shutdown` from Windows (restarts all WSL sessions), reopen WSL,
-   and confirm `hostname -I` shows your LAN address. Allow the ROS/Foxglove
-   processes through Windows Firewall if prompted.
-
-Shortcut: `source config/env_robot.sh` on the Pi and
-`source config/env_station.sh` on the PC sets all three variables.
-
-Run perception on the Pi, station here:
+Install CycloneDDS RMW on both machines through the profile dependency setup,
+then source the role-specific environment helper:
 
 ```bash
-# Pi:
-source /opt/ros/jazzy/setup.bash   # adjust to the Pi's ROS install
-export ROS_DOMAIN_ID=42 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
-export CYCLONEDDS_URI=file:///absolute/path/to/cyclonedds_robot.xml
+# Pi
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+source src/robot_station/config/env_robot.sh
 ros2 launch robot_perception perception.launch.py start_camera:=true
 
-# PC (WSL, mirrored):
-source /opt/ros/jazzy/setup.bash && source install/setup.bash
-export ROS_DOMAIN_ID=42 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
-export CYCLONEDDS_URI=file:///absolute/path/to/cyclonedds_station.xml
+# PC
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+source src/robot_station/config/env_station.sh
 ros2 launch robot_station station.launch.py foxglove:=true
-# teleop in a second PC terminal:
-ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/cmd_vel
 ```
 
-Verify cross-machine visibility (from the PC): `ros2 topic list` shows
-`/camera/image_raw`, `ros2 topic hz /camera/image_raw` reports frames, and
-`ros2 topic echo /cmd_vel` on the Pi shows teleop commands from the PC.
+Both sides use ROS domain 42 and `rmw_cyclonedds_cpp`. CycloneDDS selects an
+active interface and uses multicast discovery by default. The station monitor
+opens at `http://localhost:8080/`.
 
-Troubleshooting: no cross-machine topics → check same `ROS_DOMAIN_ID`, same
-RMW, correct peer IPs, WSL mirrored mode active, and AP/client isolation on
-Wi-Fi (the unicast `<Peer>` entries handle blocked multicast). Bandwidth:
-raw 640×480@30 is ~27 MB/s; drop the camera `frame_rate_hz` for Wi-Fi tests
-until a compressed-image path exists.
+Verify from the PC with `ros2 topic list` and
+`ros2 topic hz /camera/image_raw`; verify command reception on the Pi with
+`ros2 topic echo /cmd_vel`. A successful local ROS graph is not proof of
+inter-machine communication. Follow [the networking guide](../../docs/02-networking.md)
+and [the integration test roadmap](../../docs/03-testing-roadmap.md).
 
-Plan B if DDS-to-WSL proves flaky: run `foxglove_bridge` and the monitor on
-the Pi itself and point Foxglove Studio / the browser at the Pi's IP
-(`ws://<pi-ip>:8765`, `http://<pi-ip>:8080`) — monitoring then needs no DDS
-crossing at all; only teleop commands would still need a path back.
+### WSL2 station notes
+
+Default WSL2 NAT networking can block LAN-to-WSL ROS traffic. Mirrored
+networking is the intended setup for the current development PC, but must be
+verified on the actual Windows/WSL version and network. Windows Firewall may
+also need ROS/DDS rules.
+
+### Wi-Fi limitations
+
+Guest Wi-Fi client isolation or multicast filtering can prevent DDS discovery.
+Do not solve this by committing fixed peer IPs or requiring static DHCP leases.
+The fallback will be runtime peer configuration or the planned robot onboarding
+service; see the networking guide.
 
 ## Build and test
 
