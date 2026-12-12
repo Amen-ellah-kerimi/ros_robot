@@ -1,7 +1,10 @@
+import queue
+import threading
+
 import numpy as np
 import pytest
 
-from hardware.arduino import ArduinoSerial, format_command
+from hardware.arduino import ArduinoSerial, format_command, parse_telemetry_line
 from perception.camera import rotate_frame
 from perception.detector import IMAGE_SIZE, OnnxPersonDetector, preprocess
 
@@ -19,6 +22,26 @@ class FakeSerial:
         self.flushed += 1
 
     def close(self):
+        pass
+
+
+class FakeSerialWithLines(FakeSerial):
+    """Fake serial with a readline() the reader thread can drain."""
+
+    def __init__(self):
+        super().__init__()
+        self._lines = queue.Queue()
+
+    def push(self, line: str):
+        self._lines.put((line + "\n").encode("utf-8"))
+
+    def readline(self):
+        try:
+            return self._lines.get(timeout=0.05)
+        except queue.Empty:
+            return b""
+
+    def reset_input_buffer(self):
         pass
 
 
@@ -77,6 +100,69 @@ def test_arduino_disabled_sends_nothing():
     arduino = ArduinoSerial(enabled=False)
     assert arduino.send("FORWARD", 120) is False
     assert arduino.status()["connected"] is False
+
+
+def test_parse_telemetry_line():
+    assert parse_telemetry_line("TEL,dist=42.50,z=-12.3,blocked=0,moving=1") == {
+        "distance_cm": 42.5, "angle_z_deg": -12.3,
+        "obstacle_blocked": False, "moving": True}
+    assert parse_telemetry_line("TEL,dist=-1.00,z=0.0,blocked=1,moving=0")["distance_cm"] == -1.0
+    assert parse_telemetry_line("READY,MPU_OK") is None
+    assert parse_telemetry_line("TEL,dist=abc,blocked=9") == {"obstacle_blocked": False}
+    assert parse_telemetry_line("") is None
+
+
+def test_arduino_waits_for_ready_then_moves():
+    fake = FakeSerialWithLines()
+    arduino = ArduinoSerial(port="/dev/fake", enabled=True, heartbeat_s=60.0,
+                            serial_factory=lambda port, baud: fake)
+    try:
+        # No READY/TEL yet (board still calibrating): motion refused, STOP allowed.
+        assert arduino.status()["connected"] is True
+        assert arduino.status()["ready"] is False
+        assert arduino.send("FORWARD", 120) is False
+        assert fake.writes == []
+        assert arduino.send("STOP", 0, force=True) is True
+        assert fake.writes == [b"CMD,STOP,0\n"]
+        fake.push("READY,MPU_OK")
+        for _ in range(100):
+            if arduino.status()["ready"]:
+                break
+            threading.Event().wait(0.01)
+        assert arduino.status()["ready"] is True
+        assert arduino.send("FORWARD", 120, force=True) is True
+        assert fake.writes[-1] == b"CMD,FORWARD,120\n"
+    finally:
+        arduino.disconnect()
+
+
+def test_arduino_telemetry_reaches_status():
+    fake = FakeSerialWithLines()
+    arduino = ArduinoSerial(port="/dev/fake", enabled=True,
+                            serial_factory=lambda port, baud: fake)
+    try:
+        fake.push("TEL,dist=25.00,z=90.5,blocked=0,moving=1")
+        fake.push("BLOCKED FORWARD dist=10.00")
+        for _ in range(100):
+            if arduino.status()["telemetry"]:
+                break
+            threading.Event().wait(0.01)
+        status = arduino.status()
+        assert status["ready"] is True  # TEL alone proves the loop is running
+        assert status["telemetry"] == {"distance_cm": 25.0, "angle_z_deg": 90.5,
+                                       "obstacle_blocked": False, "moving": True}
+        assert status["telemetry_age_s"] is not None
+        assert "BLOCKED" in status["last_ack"]
+        fake.push("FAULT,mpu_init")
+        for _ in range(100):
+            if arduino.status()["fault"]:
+                break
+            threading.Event().wait(0.01)
+        assert arduino.status()["fault"] == "FAULT,mpu_init"
+        assert arduino.status()["ready"] is False
+        assert arduino.send("FORWARD", 120, force=True) is False
+    finally:
+        arduino.disconnect()
 
 
 def test_real_model_loads_and_detects_on_blank():

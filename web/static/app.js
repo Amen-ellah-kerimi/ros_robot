@@ -26,7 +26,18 @@ async function refresh() {
     $("st-mode").textContent = `${s.mode}` + (s.mode === "auto" ? (s.autofollow_enabled ? " · following ON" : " · following OFF") : "");
     const a = s.arduino || {};
     $("st-arduino").textContent = !a.enabled ? "disabled" :
-      (a.connected ? `connected on ${a.port} @ ${a.baud}` : `disconnected (${a.error || "?"})`);
+      (!a.connected ? `disconnected (${a.error || "?"})` :
+        a.ready ? `ready on ${a.port} @ ${a.baud}` :
+        `connected on ${a.port} — waiting for READY (boot/calibration)`);
+    const t = a.telemetry || {};
+    const dist = t.distance_cm === undefined || t.distance_cm === null ? "?" :
+      (t.distance_cm < 0 ? "N/D" : `${t.distance_cm.toFixed(1)} cm`);
+    $("st-sensors").textContent = a.fault ? `FAULT: ${a.fault}` :
+      (t.distance_cm === undefined && t.angle_z_deg === undefined ? "no telemetry yet" :
+        `front ${dist} · heading Z ${t.angle_z_deg === undefined ? "?" : t.angle_z_deg.toFixed(1) + "°"} · ` +
+        `${t.obstacle_blocked ? "OBSTACLE (forward blocked)" : "path clear"} · ` +
+        `${t.moving ? "moving" : "stopped"}` +
+        (a.telemetry_age_s !== null && a.telemetry_age_s !== undefined && a.telemetry_age_s > 2 ? " · telemetry stale!" : ""));
     $("st-command").textContent = `${s.effective_command.action} ${s.effective_command.speed} via ${s.effective_command.source || "?"}`;
     $("ov-decision").textContent = s.decision.action;
     $("ov-fps").textContent = `${s.loop_fps} fps`;

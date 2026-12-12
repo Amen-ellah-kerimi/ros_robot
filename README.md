@@ -88,10 +88,12 @@ with a 1 s loss wait (STOP meanwhile), then:
 | box height ≥ close threshold (anywhere) | `STOP` |
 | no / low-confidence / tiny / lost person | `STOP` |
 
-**Distance is not measured.** Box height is an uncalibrated standoff proxy
-(depends on FOV, true person height, occlusion). Tune
+**Person distance is not measured.** Box height is an uncalibrated standoff
+proxy (depends on FOV, true person height, occlusion). Tune
 `ROBOT_CLOSE_HEIGHT_FRAC` on the real robot; it is not metres and not a
-safety sensor. There are no obstacle sensors in this app.
+safety sensor. (The front ultrasonic sensor exists, but on the Arduino:
+it gates forward motion at ≤13 cm — see *Arduino serial* — and the
+follower itself does not consume it.)
 
 ## Arduino serial (`hardware/arduino.py`)
 
@@ -105,16 +107,64 @@ CMD,RIGHT,100
 CMD,STOP,0
 ```
 
-**Firmware reality check:** this repo previously contained no MCU firmware
-(the old hardware package was an unimplemented stub), and the Pi had no
-serial device when inspected. The only motor sketch found on the dev PC was an
-ESP32/MQTT sketch speaking single chars `z/s/q/d/x` (115200) — use
-`ROBOT_ARDUINO_PROTOCOL=legacy_char` for that firmware (speed ignored).
-For the `CMD,…` protocol, `arduino_firmware/robot_arduino.ino` is a new,
-separate sketch (Uno/Nano + L298N pin constants at the top — **edit for
-your wiring before flashing**) with a 600 ms watchdog: no valid command ⇒
-motors stop. The Arduino firmware owns safety (limits, watchdog,
-stop-on-disconnect); the Pi is not the safety authority.
+**Firmware:** `firmware/v2_integrated_robot/v2_integrated_robot.ino` is the integrated Nano
+(ATmega328P) sketch, built from the standalone prototype (which ran the
+robot with no Pi: auto-forward, MPU6050 gyro-Z integration, HC-SR04 ISR
+sonar, I2C bus recovery, 500-sample gyro calibration). The original
+prototype is preserved untouched at `firmware/prototype.ino`. Integration
+keeps all of that, deletes auto-forward, and adds this protocol + telemetry.
+Wiring is the prototype's: L298N `ENA=9 IN1=8 IN2=7 ENB=10 IN3=6 IN4=5`,
+HC-SR04 `TRIG=2 ECHO=3`, MPU6050 I2C `A4/A5` @ `0x68`. No Pi config change
+is needed: both ends are 115200 baud, `ROBOT_ARDUINO_PROTOCOL=csv` (the
+default). `legacy_char` (`z/s/q/d/x`) remains only for the old ESP32
+Recepteur sketch found on the dev PC — not this robot.
+
+Firmware → Pi (read by a thread in `hardware/arduino.py`, shown in the
+dashboard and `/api/status` under `arduino`):
+
+```text
+READY,MPU_OK
+OK FORWARD 140
+BLOCKED FORWARD dist=10.25
+TEL,dist=42.50,z=-12.3,blocked=0,moving=1     (every 100 ms; dist=-1 = no echo)
+FAULT,mpu_init                                (motors stopped, sketch halted)
+```
+
+Safety split — the Arduino is the authority, the Pi is not:
+
+- Power-on: motors stopped; nothing moves until a `CMD` arrives.
+- 600 ms watchdog: no valid `CMD` while moving ⇒ stop. The Pi heartbeat
+  (250 ms) keeps it fed; a dead Pi/USB link stops the robot in ~0.6 s.
+- Sonar gate (front HC-SR04): invalid echo **or** distance ≤ 13 cm refuses
+  any command with a forward-driving side and stops a running
+  forward/pivot at once. `BACKWARD` is always allowed (escape). Forward
+  needs 3 consecutive clear readings to resume (prototype rule).
+- MPU6050: 3 init attempts with bus recovery at boot, then `FAULT` halt
+  with motors stopped. Gyro-Z is deadbanded (±0.5 °/s) and integrated;
+  the angle is telemetry only for now — turns are still open-loop pivots.
+
+Boot sequencing matters: opening the USB port resets the Nano, which then
+spends ~4 s on `delay(1000)` + MPU init + 500-sample calibration — **keep
+the robot still during this**. The Pi refuses motion commands until it
+sees `READY`/`TEL` (STOP is always sent; callers retry every frame/
+heartbeat, so motion starts by itself once the board is ready). The
+panel's *Arduino sensors* row shows front distance, integrated Z angle,
+obstacle/moving state, and `FAULT`/stale-telemetry warnings.
+
+**Bench test before driving (wheels up):** flash the sketch, start the
+app, wait for dashboard `ready` + live distance as you move a hand in
+front of the sonar, then hold Forward/Left/Right/Backward briefly.
+Forward polarity (IN1/IN3 LOW, IN2/IN4 HIGH) and the sonar gate are from
+the verified prototype; the IN1/IN2 = left-side assignment is assumed —
+if LEFT/RIGHT pivot the wrong way, swap the two IN pairs in `drive()`.
+Optional no-Pi bench mode: set `STANDALONE_DEMO` to `1` in the sketch to
+restore the prototype's self-driving forward behaviour (150 PWM).
+
+Step-by-step firmware ladder (`firmware/README.md`): start with
+`firmware/v1_serial_mic_check/` (serial-only `MIC_CHECK` ping-pong,
+motors untouched) and `scripts/test_arduino_mic_check.py` on the Pi
+before flashing the integrated sketch above, which is still
+unverified on the real robot.
 
 ## Dashboard
 
@@ -137,6 +187,14 @@ python3 -m pytest tests -q    # follower logic, protocol formatting, model load 
   are **not yet verified** — run `scripts/check_pi_venv.sh`, then
   `python3 app.py` on the Pi and confirm `/api/status` shows
   `camera_connected: true` and a sane `inference_ms`.
+- The integrated Nano firmware compiles cleanly for
+  `arduino:avr:nano:cpu=atmega328` (10,076 B flash / 587 B RAM) and the Pi
+  side is unit-tested against fake serial, but the sketch has not been
+  flashed/run against the real robot yet — do the wheels-up bench test
+  in *Arduino serial* first (left/right assignment is still assumed).
+  Note: `arduino-cli compile` wants the sketch folder named after the
+  sketch (`v2_integrated_robot/v2_integrated_robot.ino`); opening the `.ino` in the
+  Arduino IDE directly is fine.
 - Inference numbers quoted are from the dev PC; expect slower on Pi 5.
 - Monocular close/far proxy is uncalibrated (see above).
 - Flask dev server is fine for a LAN demo; it is not production hosting.
