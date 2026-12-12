@@ -245,27 +245,29 @@ ethernet, or delete the AP profile with `nmcli connection delete robot-ap`.)
 
 ## 9. Does the Python code use the IMU data?
 
-**Yes — lightly, optionally, and it falls back to exactly the old
-behaviour whenever IMU data is unavailable.**
+**Only if you opt in — it defaults OFF, and falls back to exactly the
+old behaviour whenever IMU data is unavailable.**
 
 - **On the Nano (v2):** MPU6050 gyro-Z is deadbanded (±0.5 °/s), integrated
   with sample dt into an angle, and streamed as `TEL,...,z=<deg>,...` @10 Hz.
 - **On the Pi:** `hardware/arduino.py::parse_telemetry_line` parses `z=` into
   `telemetry["angle_z_deg"]` (dashboard *heading Z*, `/api/status`), and the
-  reader keeps a ~30 s timestamped yaw history. `app.py` asks
+  reader keeps a ~30 s timestamped yaw history. With
+  `ROBOT_IMU_COMPENSATION=1`, `app.py` asks
   `yaw_change_since(frame_timestamp)` and passes it to the follower, which
   rotates the measured bearing by that Δyaw (capped at ±10°, using an
   assumed 65° horizontal FOV) before applying the dead zone. Because
   inference takes 100s of ms while the robot may be mid-pivot, this stops
   decisions being made on a stale bearing.
-- **Optional / safe by construction:** compensation is `None` — i.e.
-  *identical to the pre-IMU behaviour* — whenever Arduino is disabled
+- **Optional / safe by construction:** compensation is **off by default**
+  (opt in with `ROBOT_IMU_COMPENSATION=1`) and is `None` — i.e. *identical
+  to the pre-IMU behaviour* — whenever Arduino is disabled
   (`--no-arduino`), telemetry is missing/stale (>3 s), the history doesn't
   reach back to the frame, or the change is implausible (>45°). Manual mode
-  is unaffected (manual commands override the follower). Turn it off
-  entirely with `ROBOT_IMU_COMPENSATION=0`; `ROBOT_IMU_HFOV_DEG` adjusts
-  the assumed camera FOV. Turns are still open-loop pivots — this only
-  sharpens *which* pivot/forward decision is made.
+  is unaffected (manual commands override the follower).
+  `ROBOT_IMU_HFOV_DEG` adjusts the assumed camera FOV. Turns are still
+  open-loop pivots — this only sharpens *which* pivot/forward decision is
+  made.
 - **Caveats:** the angle is integrated yaw *rate*, so it drifts over
   minutes and resets every boot/calibration (fine over a <1 s inference
   window); +z is assumed yaw-left — if your IMU is mounted flipped, set

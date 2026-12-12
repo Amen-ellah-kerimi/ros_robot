@@ -46,10 +46,18 @@ class FakeSerialWithLines(FakeSerial):
         pass
 
 
-class CrashingSerial(FakeSerialWithLines):
-    """Fake serial whose reader thread dies immediately (USB drop)."""
+class ReadyThenCrashSerial(FakeSerialWithLines):
+    """Fake serial: yields one READY line, then its reader dies (USB glitch)."""
+
+    def __init__(self):
+        super().__init__()
+        self._crashed = False
+        self.closed = False
 
     def readline(self):
+        if not self._crashed:
+            self._crashed = True
+            return b"READY,MPU_OK\n"
         raise OSError("device gone")
 
     def close(self):
@@ -176,11 +184,14 @@ def test_arduino_telemetry_reaches_status():
         arduino.disconnect()
 
 
-def test_arduino_reader_death_reopens_on_next_send():
+def test_arduino_reader_death_does_not_block_proven_ready_link():
+    # A transient FTDI read error kills the reader thread: telemetry goes
+    # stale, but a link that already proved READY must keep accepting
+    # motion writes on the same handle (no reopen/reset/recalibration).
     created = []
 
     def factory(port, baud):
-        ser = CrashingSerial() if not created else FakeSerialWithLines()
+        ser = ReadyThenCrashSerial()
         created.append(ser)
         return ser
 
@@ -188,25 +199,19 @@ def test_arduino_reader_death_reopens_on_next_send():
                             serial_factory=factory)
     try:
         for _ in range(100):
-            if not arduino.status()["reader_alive"]:
-                break
-            threading.Event().wait(0.01)
-        assert arduino.status()["reader_alive"] is False
-        assert arduino.status()["ready"] is False
-        # STOP always attempted: it must reopen the port first
-        assert arduino.send("STOP", 0, force=True) is True
-        assert getattr(created[0], "closed", False) is True
-        assert len(created) >= 2
-        assert created[-1].writes == [b"CMD,STOP,0\n"]
-        # And the reopened link becomes fully usable once READY arrives
-        created[-1].push("READY,MPU_OK")
-        for _ in range(100):
             if arduino.status()["ready"]:
                 break
             threading.Event().wait(0.01)
         assert arduino.status()["ready"] is True
+        for _ in range(100):
+            if not arduino.status()["reader_alive"]:
+                break
+            threading.Event().wait(0.01)
+        assert arduino.status()["reader_alive"] is False
+        assert arduino.status()["ready"] is True  # not revoked by reader death
         assert arduino.send("FORWARD", 120, force=True) is True
-        assert created[-1].writes[-1] == b"CMD,FORWARD,120\n"
+        assert len(created) == 1 and created[0].closed is False
+        assert created[0].writes == [b"CMD,FORWARD,120\n"]
     finally:
         arduino.disconnect()
 
@@ -223,6 +228,15 @@ def test_yaw_change_since_optional_imu():
     assert arduino.yaw_change_since(t0 - 1.0) is None  # before buffered history
     arduino._last_telemetry_at = t0 - 10.0  # stale telemetry -> no compensation
     assert arduino.yaw_change_since(t0) is None
+
+
+def test_imu_compensation_default_off_with_env_override(monkeypatch):
+    from config import Config
+
+    monkeypatch.delenv("ROBOT_IMU_COMPENSATION", raising=False)
+    assert Config.from_env().imu_bearing_compensation is False
+    monkeypatch.setenv("ROBOT_IMU_COMPENSATION", "1")
+    assert Config.from_env().imu_bearing_compensation is True
 
 
 def test_camera_rotate_default_off_with_env_override(monkeypatch):

@@ -91,9 +91,10 @@ class Config:
     turn_speed: int = 120
     # Optional IMU bearing compensation (STUDENT_GUIDE §9): gyro-Z telemetry
     # only corrects the person's bearing for rotation during inference.
-    # Automatically disabled whenever telemetry is unavailable/stale;
-    # ROBOT_IMU_COMPENSATION=0 turns it off entirely.
-    imu_bearing_compensation: bool = True
+    # DEFAULT OFF (opt-in with ROBOT_IMU_COMPENSATION=1) so the proven demo
+    # path never depends on it; also auto-disabled whenever telemetry is
+    # unavailable/stale.
+    imu_bearing_compensation: bool = False
     imu_hfov_deg: float = 65.0  # assumed horizontal FOV used for the correction
 
     # Arduino serial
