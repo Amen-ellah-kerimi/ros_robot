@@ -57,17 +57,34 @@ for arg in "$@"; do
   esac
 done
 
-# --- unique ID from this board's CPU serial -------------------------------
+# --- unique ID from STABLE hardware identifiers only -----------------------
+# CRITICAL: never derive the ID from /etc/machine-id. This script regenerates
+# machine-id when applying, so a machine-id-derived ID changes every boot
+# and the hostname would mismatch forever (reboot loop on images whose
+# /proc/cpuinfo has no Serial line, e.g. Ubuntu Server ARM). Sources, in
+# order: cpuinfo Serial -> device-tree serial-number -> wlan0/eth0 MAC.
 SERIAL="$(awk '/^Serial/{print $3; exit}' /proc/cpuinfo 2>/dev/null || true)"
+if [ -z "$SERIAL" ] && [ -r /proc/device-tree/serial-number ]; then
+  SERIAL="$(tr -d '\0[:space:]' < /proc/device-tree/serial-number 2>/dev/null || true)"
+fi
 ID=""
 if [ -n "$SERIAL" ] && [ "${#SERIAL}" -ge 6 ]; then
-  ID="$(printf '%s' "$SERIAL" | tail -c 7 | tr '[:upper:]' '[:lower:]')"
+  ID="$(printf '%s' "$SERIAL" | tail -c 6 | tr '[:upper:]' '[:lower:]')"
 fi
 if ! printf '%s' "$ID" | grep -qE '^[0-9a-f]{6}$'; then
-  # Dev-PC / non-Pi fallback (never used on a real Pi): machine-id prefix.
-  ID="$(cut -c1-6 /etc/machine-id 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  for iface in wlan0 eth0; do
+    MAC="$(cat "/sys/class/net/$iface/address" 2>/dev/null || true)"
+    MAC="${MAC//:/}"
+    if printf '%s' "$MAC" | grep -qE '^[0-9a-fA-F]{12}$'; then
+      ID="$(printf '%s' "$MAC" | tail -c 6 | tr '[:upper:]' '[:lower:]')"
+      break
+    fi
+  done
 fi
-[ -n "$ID" ] || { echo "ERROR: could not derive a unique ID" >&2; exit 1; }
+printf '%s' "$ID" | grep -qE '^[0-9a-f]{6}$' || {
+  echo "ERROR: no stable hardware ID found (cpuinfo/device-tree/MAC); refusing to apply" >&2
+  exit 1
+}
 
 NEW_HOSTNAME="robot-$ID"
 SSID="Robot-${ID^^}"
@@ -137,7 +154,7 @@ else
   echo "WARN: nmcli/wlan0 not available — skipping AP setup (ethernet/LAN only)."
 fi
 
-if [ "$REBOOT_IF_CHANGED" -eq 1 ] && [ "$CHANGED" -eq 1 ]; then
+if [ "$REBOOT_IF_CHANGED" -eq 1 ] && [ "$CHANGED" -eq 1 ] && [ "$(hostname)" = "$NEW_HOSTNAME" ]; then
   echo "Identity changed — rebooting so hostname/machine-id/AP apply cleanly..."
   sleep 2
   systemctl reboot || reboot || true
