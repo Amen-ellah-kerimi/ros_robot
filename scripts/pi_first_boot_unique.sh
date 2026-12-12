@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# pi_first_boot_unique.sh — give a cloned Pi its own identity + local AP.
+#
+# Run ONCE on each Pi after flashing a cloned SD card (golden image),
+# before putting it in the workshop:
+#
+#   sudo bash scripts/pi_first_boot_unique.sh --apply
+#
+# Without --apply this is a DRY-RUN: it only prints what would change.
+#
+# What --apply does, derived from THIS Pi's hardware CPU serial
+# (/proc/cpuinfo "Serial", last 6 chars = the unique ID):
+#   1. hostname        -> robot-<id>          (was: raspberrypi, same on clones)
+#   2. machine-id      -> regenerated         (clones otherwise share one)
+#   3. SSH host keys   -> regenerated         (clones otherwise share keys;
+#                                              "REMOTE HOST IDENTIFICATION HAS CHANGED")
+#   4. Wi-Fi hotspot   -> SSID "Robot-<ID>", password $ROBOT_AP_PASSWORD
+#                         (default: robot1234), NetworkManager shared AP.
+#                         Dashboard then lives at http://10.42.0.1:5000
+#                         (and usually http://robot-<id>.local:5000).
+#
+# Idempotent: if the hostname already matches this Pi's ID, steps 1-3
+# are skipped (keys are NOT regenerated on every run). Step 4 only
+# (re)creates the hotspot profile.
+#
+# Notes:
+# - AP mode owns wlan0: while the hotspot is up, wlan0 cannot also be a
+#   Wi-Fi client. Do `git pull`/updates over ethernet, or delete the
+#   profile first:  nmcli connection delete robot-ap
+# - All workshop Pis may share the same AP password; the SSID (and
+#   hostname) is what tells them apart.
+set -u
+
+APPLY=0
+case "${1:-}" in
+  --apply) APPLY=1 ;;
+  ""|--dry-run) APPLY=0 ;;
+  *) echo "usage: $0 [--dry-run|--apply]" >&2; exit 2 ;;
+esac
+
+# --- unique ID from this board's CPU serial -------------------------------
+SERIAL="$(awk '/^Serial/{print $3; exit}' /proc/cpuinfo 2>/dev/null || true)"
+ID=""
+if [ -n "$SERIAL" ] && [ "${#SERIAL}" -ge 6 ]; then
+  ID="$(printf '%s' "$SERIAL" | tail -c 7 | tr '[:upper:]' '[:lower:]')"
+fi
+if ! printf '%s' "$ID" | grep -qE '^[0-9a-f]{6}$'; then
+  # Dev-PC / non-Pi fallback (never used on a real Pi): machine-id prefix.
+  ID="$(cut -c1-6 /etc/machine-id 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+fi
+[ -n "$ID" ] || { echo "ERROR: could not derive a unique ID" >&2; exit 1; }
+
+NEW_HOSTNAME="robot-$ID"
+SSID="Robot-${ID^^}"
+AP_PASSWORD="${ROBOT_AP_PASSWORD:-robot1234}"
+CUR_HOSTNAME="$(hostname)"
+
+echo "Pi identity:  id=$ID  hostname=$CUR_HOSTNAME -> $NEW_HOSTNAME"
+echo "Local AP:     SSID=$SSID  password=$AP_PASSWORD  dashboard=http://10.42.0.1:5000"
+
+if [ "$APPLY" -ne 1 ]; then
+  echo "DRY-RUN: nothing changed. Re-run as root to apply:"
+  echo "  sudo bash $0 --apply"
+  exit 0
+fi
+
+[ "$(id -u)" -eq 0 ] || { echo "ERROR: --apply needs root (sudo)" >&2; exit 1; }
+
+# --- 1-3. hostname / machine-id / SSH keys (only if identity changes) -----
+if [ "$CUR_HOSTNAME" != "$NEW_HOSTNAME" ]; then
+  echo "Setting unique identity for this Pi..."
+  if command -v hostnamectl >/dev/null 2>&1; then
+    hostnamectl set-hostname "$NEW_HOSTNAME" || true
+  fi
+  if [ "$(hostname)" != "$NEW_HOSTNAME" ]; then
+    printf '%s\n' "$NEW_HOSTNAME" > /etc/hostname
+    sed -i "s/^127\\.0\\.1\\.1.*/127.0.1.1\t$NEW_HOSTNAME/" /etc/hosts 2>/dev/null || true
+    hostname "$NEW_HOSTNAME" || true
+  fi
+
+  rm -f /etc/machine-id /var/lib/dbus/machine-id
+  if command -v systemd-machine-id-setup >/dev/null 2>&1; then
+    systemd-machine-id-setup >/dev/null 2>&1 || true
+  fi
+  mkdir -p /var/lib/dbus
+  ln -sf /etc/machine-id /var/lib/dbus/machine-id
+
+  rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
+  if command -v dpkg-reconfigure >/dev/null 2>&1; then
+    dpkg-reconfigure -f noninteractive openssh-server >/dev/null 2>&1 || ssh-keygen -A
+  else
+    ssh-keygen -A
+  fi
+  systemctl restart ssh >/dev/null 2>&1 || systemctl restart sshd >/dev/null 2>&1 || true
+else
+  echo "Hostname already $NEW_HOSTNAME — keeping machine-id and SSH keys."
+fi
+
+# --- 4. local AP (NetworkManager hotspot on wlan0) -------------------------
+if command -v nmcli >/dev/null 2>&1 && ip link show wlan0 >/dev/null 2>&1; then
+  echo "Creating hotspot profile 'robot-ap' (SSID=$SSID)..."
+  nmcli connection delete robot-ap >/dev/null 2>&1 || true
+  # Creates a shared (NAT) AP; NetworkManager serves 10.42.0.1/24.
+  nmcli device wifi hotspot ifname wlan0 con-name robot-ap \
+      ssid "$SSID" password "$AP_PASSWORD" || \
+    echo "WARN: hotspot creation failed (wlan0 busy as a client? stop it first: nmcli device disconnect wlan0)"
+else
+  echo "WARN: nmcli/wlan0 not available — skipping AP setup (ethernet/LAN only)."
+fi
+
+echo "Done. Reboot recommended:  sudo reboot"
+echo "After reboot: join Wi-Fi \"$SSID\", open http://10.42.0.1:5000"

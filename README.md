@@ -56,6 +56,10 @@ Headless/no-camera test anywhere:
 python3 app.py --synthetic --no-arduino --port 5055
 ```
 
+Multi-Pi deployment (SD-card cloning, per-Pi unique hostname/AP
+SSID `Robot-<id>`, dashboard on the robot's own AP, and the simple
+Pi→Arduino move demo): see `DEPLOYMENT.md`.
+
 ## Configuration (env vars, all optional)
 
 | Variable | Default | Meaning |
