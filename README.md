@@ -76,7 +76,7 @@ Pi→Arduino move demo): see `DEPLOYMENT.md`.
 | `ROBOT_AUTOFOLLOW` | off | enable following at startup |
 | `ROBOT_ARDUINO_PORT` | auto-detect | e.g. `/dev/ttyACM0` |
 | `ROBOT_ARDUINO_PROTOCOL` | `csv` | `csv` or `legacy_char` (see below) |
-| `ROBOT_ARDUINO_BAUD` | `115200` | serial baud |
+| `ROBOT_ARDUINO_BAUD` | `9600` | serial baud (verified on this FTDI Nano clone) |
 | `ROBOT_HOST` / `ROBOT_PORT` | `0.0.0.0` / `5000` | dashboard bind (LAN only — do not expose to the internet) |
 
 ## Person following (`navigation/person_follower.py`)
@@ -101,7 +101,7 @@ follower itself does not consume it.)
 
 ## Arduino serial (`hardware/arduino.py`)
 
-Newline-terminated, 115200 baud, duplicate-suppressed with a 250 ms
+Newline-terminated, 9600 baud, duplicate-suppressed with a 250 ms
 heartbeat refresh for active motion commands; STOP is sent immediately:
 
 ```text
@@ -119,7 +119,7 @@ prototype is preserved untouched at `firmware/prototype.ino`. Integration
 keeps all of that, deletes auto-forward, and adds this protocol + telemetry.
 Wiring is the prototype's: L298N `ENA=9 IN1=8 IN2=7 ENB=10 IN3=6 IN4=5`,
 HC-SR04 `TRIG=2 ECHO=3`, MPU6050 I2C `A4/A5` @ `0x68`. No Pi config change
-is needed: both ends are 115200 baud, `ROBOT_ARDUINO_PROTOCOL=csv` (the
+is needed: both ends are 9600 baud, `ROBOT_ARDUINO_PROTOCOL=csv` (the
 default). `legacy_char` (`z/s/q/d/x`) remains only for the old ESP32
 Recepteur sketch found on the dev PC — not this robot.
 

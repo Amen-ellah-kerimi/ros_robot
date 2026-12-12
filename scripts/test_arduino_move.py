@@ -87,8 +87,8 @@ def main(argv=None) -> int:
     parser.add_argument("--port", default="",
                         help="serial port (default: auto-detect, usually /dev/ttyUSB0)")
     parser.add_argument("--baud", type=int,
-                        default=int(os.environ.get("ROBOT_ARDUINO_BAUD", "115200")),
-                        help="baud rate; v2 firmware is 115200")
+                        default=int(os.environ.get("ROBOT_ARDUINO_BAUD", "9600")),
+                        help="baud rate; v2 firmware is 9600 (verified on this FTDI clone)")
     parser.add_argument("--speed", type=int, default=None,
                         help="override all motion speeds, PWM 0-255 (default 120)")
     parser.add_argument("--ready-timeout", type=float, default=20.0,

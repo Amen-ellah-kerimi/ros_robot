@@ -85,7 +85,7 @@ class Config:
 
     # Arduino serial
     arduino_port: str = ""  # empty = auto-detect ttyACM*/ttyUSB*
-    arduino_baud: int = 115200
+    arduino_baud: int = 9600  # FTDI Nano clone in this robot: 9600 verified, 115200 never decoded
     arduino_protocol: str = "csv"  # "csv" (CMD,FWD,spd) or "legacy_char" (z/s/q/d/x)
     arduino_enabled: bool = True
     heartbeat_s: float = 0.25  # min interval between repeat (non-STOP) sends

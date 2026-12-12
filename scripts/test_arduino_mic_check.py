@@ -12,7 +12,7 @@ Usage (on the Pi, with the v1 sketch flashed, app.py NOT running):
     python3 scripts/test_arduino_mic_check.py --port /dev/ttyACM0 --count 5
 
 Defaults: auto-detected port (hardware.arduino.auto_detect_port, with
-ROBOT_ARDUINO_PORT honoured), ROBOT_ARDUINO_BAUD or 115200 — the same
+ROBOT_ARDUINO_PORT honoured), ROBOT_ARDUINO_BAUD or 9600 — the same
 baud the sketch and the main app use. Exit code 0 = every check passed.
 
 Opening the port resets the Nano, so the script first waits for the
@@ -116,8 +116,8 @@ def main(argv=None) -> int:
     parser.add_argument("--port", default="",
                         help="serial port (default: ROBOT_ARDUINO_PORT or auto-detect)")
     parser.add_argument("--baud", type=int,
-                        default=int(os.environ.get("ROBOT_ARDUINO_BAUD", "115200")),
-                        help="baud rate, must match the sketch (default 115200)")
+                        default=int(os.environ.get("ROBOT_ARDUINO_BAUD", "9600")),
+                        help="baud rate, must match the sketch (default 9600)")
     parser.add_argument("--count", type=int, default=3,
                         help="how many mic-checks to run (default 3)")
     parser.add_argument("--timeout", type=float, default=3.0,
@@ -160,7 +160,7 @@ def main(argv=None) -> int:
         print("PASS: Pi -> Arduino -> Pi serial link works (both directions).")
         return 0
     print("FAIL: see troubleshooting in firmware/README.md "
-          "(baud mismatch is the classic: prototype used 9600, this is 115200).")
+          "(baud mismatch is the classic: both ends must be 9600).")
     return 1
 
 

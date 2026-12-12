@@ -88,7 +88,7 @@ To prove Pi→Arduino→motors with the least moving parts:
 1. Flash `firmware/v2_integrated_robot/` to the Nano
    (Arduino IDE; **Processor → ATmega328P (Old Bootloader)** for
    FTDI clones — see `firmware/README.md`), confirm "Done uploading",
-   and sanity-check in the Serial Monitor @115200 (boot lines, then
+   and sanity-check in the Serial Monitor @9600 (boot lines, then
    `CALIBRATING keep still` — keep the robot still ~4 s).
 2. Wheels **up** for the first run; front sonar facing open space
    (the v2 sonar gate refuses forward/pivot at ≤13 cm or no echo).
@@ -98,7 +98,7 @@ To prove Pi→Arduino→motors with the least moving parts:
    python3 scripts/test_arduino_move.py --port /dev/ttyUSB0
    ```
    Fixed sequence: STOP → FORWARD → STOP → LEFT → STOP → RIGHT →
-   STOP → BACKWARD → STOP (115200, heartbeat-fed watchdog, final
+   STOP → BACKWARD → STOP (9600, heartbeat-fed watchdog, final
    STOP always sent). Wrong pivot directions ⇒ swap the IN1/IN2 and
    IN3/IN4 pairs in `drive()` (see top-level README, *bench test*).
 4. Only after that: `python3 app.py`, dashboard → **Enable AUTO

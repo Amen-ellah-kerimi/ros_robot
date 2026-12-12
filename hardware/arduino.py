@@ -105,7 +105,7 @@ def auto_detect_port():
 
 
 class ArduinoSerial:
-    def __init__(self, port=None, baud=115200, protocol="csv",
+    def __init__(self, port=None, baud=9600, protocol="csv",
                  enabled=True, heartbeat_s=0.25, require_ready=True,
                  serial_factory=None):
         self.port = port or None

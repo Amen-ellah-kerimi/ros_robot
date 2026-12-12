@@ -10,14 +10,16 @@ the ladder without changing the wire protocol unless noted.
 |---|---|---|---|
 | `prototype.ino` | `prototype.ino` (friend's, unchanged) | Standalone robot: auto-forward, MPU6050 gyro-Z integration, HC-SR04 sonar ISR obstacle stop, I2C bus recovery. **9600 baud**, no Pi. | Yes — drives itself |
 | **v1** | `v1_serial_mic_check/v1_serial_mic_check.ino` | **Serial only:** Pi sends `MIC_CHECK`, Nano replies `MIC_CHECK received count=<n>`. No motor, IMU or sonar code — a failure here is baud/port/cable/framing, nothing else. | **No — pins untouched** |
-| v2 (candidate, written, not yet flashed) | `v2_integrated_robot/v2_integrated_robot.ino` | Integrated Nano firmware: `CMD,<ACTION>,<speed>` in, `READY`/`OK`/`BLOCKED`/`TEL,...` out @115200 every 100 ms; watchdog + sonar gate on-chip; MPU6050 calibration at boot. Pi side: `hardware/arduino.py`. | Yes, only on `CMD` |
+| v2 (boot + telemetry verified @9600 on the Pi; motor-direction check pending) | `v2_integrated_robot/v2_integrated_robot.ino` | Integrated Nano firmware: `CMD,<ACTION>,<speed>` in, `READY`/`OK`/`BLOCKED`/`TEL,...` out @9600 every 100 ms; watchdog + sonar gate on-chip; MPU6050 calibration at boot. Pi side: `hardware/arduino.py`. | Yes, only on `CMD` |
 | v3 (planned) | — | IMU-aware tracking: use the gyro stream (see roadmap below) to compensate person bearing for the robot's own rotation between camera frames. | Yes, via v2 protocol |
 
 ## v1 — serial mic-check (do this first)
 
-Protocol (115200 baud, newline-terminated, **both ends must match** —
-note the prototype above used 9600; v1 and everything after use
-115200, the Pi default `ROBOT_ARDUINO_BAUD`):
+Protocol (9600 baud, newline-terminated, **both ends must match** —
+the prototype's baud, and the rate verified on this robot's FTDI
+Nano clone: 115200 was tested on the Pi and never decoded cleanly
+there, while 9600 gives a clean boot + 10 Hz telemetry stream.
+Pi default `ROBOT_ARDUINO_BAUD` is likewise 9600):
 
 ```text
 Pi -> Nano : MIC_CHECK
@@ -32,13 +34,14 @@ the Nano blinks its onboard LED (pin 13) on each received check.
 ### Flash it
 
 Arduino IDE → open `v1_serial_mic_check/v1_serial_mic_check.ino` →
-Board: **Arduino Nano**, Processor: **ATmega328P** → Upload.
+Board: **Arduino Nano**, Processor: **ATmega328P (Old Bootloader)**
+for FTDI-chip clones (plain `ATmega328P` if the upload errors) → Upload.
 (`arduino-cli` users: the folder is named after the sketch, as it
 requires, e.g. `arduino-cli compile -b arduino:avr:nano:cpu=atmega328 v1_serial_mic_check`.)
 
 ### Test it without the Pi (1 minute)
 
-Serial Monitor → **115200 baud**, line ending **New Line** → send
+Serial Monitor → **9600 baud**, line ending **New Line** → send
 `MIC_CHECK` → expect `MIC_CHECK received count=1` and an LED blink.
 Wrong baud shows up here as garbage characters.
 
@@ -59,7 +62,7 @@ cannot move the robot even by accident.
 
 | Symptom | Likely cause |
 |---|---|
-| Garbage / no readable lines | Baud mismatch. Sketch, script and Serial Monitor must all be 115200 (prototype was 9600). |
+| Garbage / no readable lines | Baud mismatch. Sketch, script and Serial Monitor must all be 9600 on this robot (115200 produced only `\x00` bytes on the FTDI clone). A stream of only `\x00` at every baud usually means no sketch is running (failed upload → bootloader only); check the IDE upload result and Processor setting. |
 | No `READY`, no reply at all | Wrong `--port` (check `/dev/ttyACM*`/`ttyUSB*`, `lsusb`), or the sketch didn't flash, or cable is charge-only. |
 | Port busy / permission denied | `app.py` or Serial Monitor still open; or add your user to `dialout` and re-login. |
 | `ERR,unknown_command` | Line reached the Nano but wasn't `MIC_CHECK`/`mic check`/`PING` — check for stray characters or missing newline. |

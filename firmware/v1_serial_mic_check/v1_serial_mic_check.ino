@@ -15,24 +15,25 @@
 //  - That is the point of v1: if this fails, the problem is baud rate,
 //    port, cable or newline framing — nothing else.
 //
-// Baud: 115200 on BOTH ends. This matches the Pi app
+// Baud: 9600 on BOTH ends. This matches the Pi app
 // (ROBOT_ARDUINO_BAUD, config.py) and the integrated firmware in
-// firmware/v2_integrated_robot/v2_integrated_robot.ino. WARNING: the standalone
-// prototype (firmware/prototype.ino) used 9600 — do not copy that here.
+// firmware/v2_integrated_robot/v2_integrated_robot.ino. 9600 is the
+// prototype's baud and the rate verified on this robot's FTDI Nano
+// clone (115200 was tested on the Pi and never decoded cleanly).
 //
 // Boot/reset note: opening the USB serial port from the Pi resets the
 // Nano, so anything sent in the first moment is lost. The Pi tester
 // therefore waits for the READY line above before sending MIC_CHECK.
 //
 // Manual test (no Pi needed): open the Arduino Serial Monitor at
-// 115200 baud with line ending "New Line", type MIC_CHECK, and watch
+// 9600 baud with line ending "New Line", type MIC_CHECK, and watch
 // for "MIC_CHECK received ..." plus the onboard LED blinking.
 // Typing "mic check" or "PING" also works.
 //
 // Board: Arduino Nano (ATmega328P). Folder name must match this file
 // name for arduino-cli; opening the .ino in the Arduino IDE is fine.
 
-const int BAUD = 115200;
+const int BAUD = 9600;
 const byte LED_PIN = 13;  // onboard LED, blinks on each received check
 
 char lineBuf[48];

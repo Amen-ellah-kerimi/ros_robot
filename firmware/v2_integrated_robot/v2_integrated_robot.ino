@@ -2,7 +2,8 @@
 // Based on the standalone prototype (gyro integration, I2C bus recovery,
 // non-blocking sonar ISR, calibration), with the Pi in charge of motion.
 //
-// Pi <-> Arduino protocol (115200 baud, newline terminated, hardware/arduino.py):
+// Pi <-> Arduino protocol (9600 baud, newline terminated, hardware/arduino.py):
+// 9600 is verified on this robot's FTDI Nano clone (115200 never decoded there).
 //   Pi -> CMD,FORWARD,140 | CMD,BACKWARD,120 | CMD,LEFT,120 | CMD,RIGHT,120
 //       | CMD,STOP,0 | PING
 //   Arduino -> READY,MPU_OK            (once, after MPU calibration)
@@ -39,7 +40,7 @@
 
 const byte MPU = 0x68, ENA = 9, IN1 = 8, IN2 = 7, ENB = 10, IN3 = 6, IN4 = 5;
 const byte TRIG = 2, ECHO = 3;
-const int BAUD = 115200;
+const int BAUD = 9600;
 const unsigned long WATCHDOG_MS = 600;
 const float BLOCK_CM = 13.0f;      // front obstacle threshold (prototype)
 const byte DEMO_SPEED = 150;       // prototype forward speed
