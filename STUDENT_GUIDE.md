@@ -233,15 +233,18 @@ vcgencmd get_throttled        # 0x0 = healthy; bit0/16 set = undervoltage happen
 ## 8. Deploying to several Pis (SD clones + local AP)
 
 Full procedure: **`DEPLOYMENT.md`**. Short version: finish and test one
-"golden" Pi (this guide, T1–T7) → power off → image its SD card on a PC
-(`dd` + `xz` + `sha256`, or Etcher) → flash each target card → on each Pi,
-once: `sudo bash scripts/pi_first_boot_unique.sh --apply && sudo reboot`.
-That derives a unique ID from the Pi's CPU serial, sets hostname
-`robot-<id>`, regenerates machine-id/SSH keys, and brings up its own AP
-**`Robot-<ID>`** (password `robot1234`) — dashboard at
-`http://10.42.0.1:5000` on that AP, no workshop network needed. Label each
-card with its ID. (wlan0 can't be AP and client at once: pull code over
-ethernet, or delete the AP profile with `nmcli connection delete robot-ap`.)
+"golden" Pi (this guide, T1–T7) → bake in automatic first-boot identity
+with `sudo bash scripts/install_first_boot_service.sh` → power off →
+image its SD card on a PC (`dd` + `xz` + `sha256`, or Etcher) → flash each
+target card → just boot each Pi: on first boot a systemd service derives
+its unique ID from the CPU serial, sets hostname `robot-<id>`,
+regenerates machine-id/SSH keys, brings up its own AP **`Robot-<ID>`**
+(password `robot1234`), and reboots once; later boots are a no-op.
+Dashboard then lives at `http://10.42.0.1:5000` on that AP, no workshop
+network needed. Label each card with its ID. (Never `source` these
+scripts — run them with `bash`. wlan0 can't be AP and client at once:
+pull code over ethernet, or delete the AP profile with
+`nmcli connection delete robot-ap`.)
 
 ## 9. Does the Python code use the IMU data?
 

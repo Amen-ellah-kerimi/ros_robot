@@ -45,40 +45,71 @@ Then shut the golden Pi down cleanly (`sudo poweroff`) before
 imaging if you have not already — imaging a live filesystem can
 capture a inconsistent state.
 
-## 3. First boot on each cloned Pi: unique identity + local AP
+## 3. Automatic first boot on each cloned Pi: unique identity + local AP
 
-Every clone starts with the same hostname (`raspberrypi`), machine-id
-and SSH host keys — on a shared workshop LAN they would collide.
-Fix that per Pi, once, with the hardware-derived ID (CPU serial):
+Every clone starts with the golden Pi's hostname, machine-id and SSH
+host keys — on a shared workshop LAN they would collide. So the
+golden image carries a first-boot systemd service that fixes this
+**automatically on each card's first boot in its new Pi**, with no
+manual step per card.
+
+**One-time golden prep (before imaging, after the final pull):**
 
 ```bash
-cd ~/ros2_ws/robot_ws
-bash scripts/pi_first_boot_unique.sh            # dry-run: shows the plan
-sudo bash scripts/pi_first_boot_unique.sh --apply
-sudo reboot
+cd ~/robot_ws
+bash scripts/install_first_boot_service.sh --dry-run   # preview: unit + actions
+sudo bash scripts/install_first_boot_service.sh        # installs + ENABLES (does not apply now)
 ```
 
-This sets, from the board's own CPU serial (last 6 chars):
+That copies `pi_first_boot_unique.sh` to `/usr/local/lib/` and enables
+`robot-first-boot.service` (oneshot, runs at every boot *before*
+ssh/avahi). If you previously test-applied the identity script on the
+golden Pi, also delete its AP profile before imaging, or clones will
+briefly broadcast the golden SSID until their first boot completes:
+
+```bash
+sudo nmcli connection delete robot-ap    # only if a test-apply created it
+sudo poweroff                            # then image per §2
+```
+
+**What happens on a clone's first boot** — nothing for you to do:
+
+1. Service starts, compares hostname with *this* board's CPU-serial-derived
+   ID (`robot-<last6>`). Mismatch (always true on a clone) →
+   sets hostname, regenerates machine-id + SSH host keys, creates the
+   `Robot-<ID>` hotspot, then **reboots once automatically**.
+2. Second boot: hostname matches → service is a quick no-op forever
+   (it only ensures the AP profile with the right SSID is up).
 
 | Thing | Value |
 |---|---|
 | hostname | `robot-<id>` (e.g. `robot-a1b2c3`) |
-| machine-id + SSH host keys | regenerated (only when hostname changes) |
+| machine-id + SSH host keys | regenerated on first boot only |
 | Wi-Fi AP SSID | `Robot-<ID>` (distinct per Pi in the same room) |
-| AP password | `robot1234` (override: `ROBOT_AP_PASSWORD=...`; same on all Pis is fine) |
+| AP password | `robot1234` (override baked at install time via `ROBOT_AP_PASSWORD=...`; same on all Pis is fine) |
 | Dashboard | `http://10.42.0.1:5000` after joining that Pi's AP (or `http://robot-<id>.local:5000`) |
 
-Label the SD card / case with its `<id>` — the SSID is printed by the
-script, so the label and the network name always match.
+Verify a booted clone (optional, 20 s): `hostname` prints its own
+`robot-<id>`, and its `Robot-<ID>` appears in your phone/laptop Wi-Fi
+list. Label the SD card / case with its `<id>` — matching the SSID.
 
 Notes:
+- **Never `source` these scripts** (`source scripts/...` runs `exit` in
+  your login shell and closes SSH — learned the hard way). Always
+  `bash scripts/...` as shown.
+- The manual equivalent still works any time:
+  `sudo bash scripts/pi_first_boot_unique.sh --apply` (idempotent).
 - AP mode owns `wlan0`: while the hotspot is up it cannot be a Wi-Fi
   client. Do `git pull` over ethernet, or remove the AP first:
   `nmcli connection delete robot-ap`.
 - The AP is a closed demo LAN (NetworkManager shared/NAT,
   `10.42.0.1/24`) — no internet needed to run the robot dashboard.
-- Re-running the script is safe: if the hostname already matches this
-  Pi's ID, keys are kept and only the AP profile is refreshed.
+- Power clones one at a time for their first boot if possible, so
+  their (seconds-long) pre-identity window can't collide with a
+  sibling clone on a shared LAN.
+- Cards larger than the golden card: expand the filesystem once per
+  Pi (`sudo raspi-config` → Advanced Options → Expand Filesystem,
+  reboot). Same-size cards need nothing.
 
 ## 4. Simplest Pi → Arduino movement demo (needs v2 firmware)
 

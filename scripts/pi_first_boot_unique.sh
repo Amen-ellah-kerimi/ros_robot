@@ -21,7 +21,14 @@
 #
 # Idempotent: if the hostname already matches this Pi's ID, steps 1-3
 # are skipped (keys are NOT regenerated on every run). Step 4 only
-# (re)creates the hotspot profile.
+# (re)creates the hotspot profile if its SSID is not already this Pi's.
+#
+# First-boot mode (robot-first-boot.service, installed on the golden image
+# by scripts/install_first_boot_service.sh):
+#   --apply --reboot-if-changed
+# applies only while hostname != this Pi's derived hostname, then reboots
+# once so the new hostname/machine-id/AP take effect cleanly. Later boots
+# are a quick no-op.
 #
 # Notes:
 # - AP mode owns wlan0: while the hotspot is up, wlan0 cannot also be a
@@ -39,11 +46,16 @@ fi
 set -u
 
 APPLY=0
-case "${1:-}" in
-  --apply) APPLY=1 ;;
-  ""|--dry-run) APPLY=0 ;;
-  *) echo "usage: $0 [--dry-run|--apply]" >&2; exit 2 ;;
-esac
+REBOOT_IF_CHANGED=0
+CHANGED=0
+for arg in "$@"; do
+  case "$arg" in
+    --apply) APPLY=1 ;;
+    --dry-run) APPLY=0 ;;
+    --reboot-if-changed) REBOOT_IF_CHANGED=1 ;;
+    *) echo "usage: $0 [--dry-run|--apply] [--reboot-if-changed]" >&2; exit 2 ;;
+  esac
+done
 
 # --- unique ID from this board's CPU serial -------------------------------
 SERIAL="$(awk '/^Serial/{print $3; exit}' /proc/cpuinfo 2>/dev/null || true)"
@@ -68,6 +80,9 @@ echo "Local AP:     SSID=$SSID  password=$AP_PASSWORD  dashboard=http://10.42.0.
 if [ "$APPLY" -ne 1 ]; then
   echo "DRY-RUN: nothing changed. Re-run as root to apply:"
   echo "  sudo bash ${BASH_SOURCE[0]} --apply"
+  if [ "$REBOOT_IF_CHANGED" -eq 1 ]; then
+    echo "  (with --reboot-if-changed: would also reboot once after applying)"
+  fi
   exit 0
 fi
 
@@ -75,6 +90,7 @@ fi
 
 # --- 1-3. hostname / machine-id / SSH keys (only if identity changes) -----
 if [ "$CUR_HOSTNAME" != "$NEW_HOSTNAME" ]; then
+  CHANGED=1
   echo "Setting unique identity for this Pi..."
   if command -v hostnamectl >/dev/null 2>&1; then
     hostnamectl set-hostname "$NEW_HOSTNAME" || true
@@ -105,14 +121,26 @@ fi
 
 # --- 4. local AP (NetworkManager hotspot on wlan0) -------------------------
 if command -v nmcli >/dev/null 2>&1 && ip link show wlan0 >/dev/null 2>&1; then
-  echo "Creating hotspot profile 'robot-ap' (SSID=$SSID)..."
-  nmcli connection delete robot-ap >/dev/null 2>&1 || true
-  # Creates a shared (NAT) AP; NetworkManager serves 10.42.0.1/24.
-  nmcli device wifi hotspot ifname wlan0 con-name robot-ap \
-      ssid "$SSID" password "$AP_PASSWORD" || \
-    echo "WARN: hotspot creation failed (wlan0 busy as a client? stop it first: nmcli device disconnect wlan0)"
+  EXISTING_SSID="$(nmcli -g 802-11-wireless.ssid connection show robot-ap 2>/dev/null || true)"
+  if [ "$EXISTING_SSID" = "$SSID" ]; then
+    echo "Hotspot profile 'robot-ap' already has SSID=$SSID — bringing it up."
+    nmcli connection up robot-ap >/dev/null 2>&1 || true
+  else
+    echo "Creating hotspot profile 'robot-ap' (SSID=$SSID)..."
+    nmcli connection delete robot-ap >/dev/null 2>&1 || true
+    # Creates a shared (NAT) AP; NetworkManager serves 10.42.0.1/24.
+    nmcli device wifi hotspot ifname wlan0 con-name robot-ap \
+        ssid "$SSID" password "$AP_PASSWORD" || \
+      echo "WARN: hotspot creation failed (wlan0 busy as a client? stop it first: nmcli device disconnect wlan0)"
+  fi
 else
   echo "WARN: nmcli/wlan0 not available — skipping AP setup (ethernet/LAN only)."
+fi
+
+if [ "$REBOOT_IF_CHANGED" -eq 1 ] && [ "$CHANGED" -eq 1 ]; then
+  echo "Identity changed — rebooting so hostname/machine-id/AP apply cleanly..."
+  sleep 2
+  systemctl reboot || reboot || true
 fi
 
 echo "Done. Reboot recommended:  sudo reboot"
