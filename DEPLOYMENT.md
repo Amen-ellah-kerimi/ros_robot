@@ -140,6 +140,51 @@ To prove Pi→Arduino→motors with the least moving parts:
    approach. First AUTO run: open space, spotter at the motor
    power, slow speeds (see above).
 
+## 5. Run the app automatically at boot (systemd)
+
+`scripts/install_app_service.sh` installs `robot-app.service`, so the
+dashboard/app starts on every Pi boot with no login or terminal:
+
+```bash
+cd ~/ros_robot                       # the checkout you actually run
+git pull --ff-only
+# stop any manually started app.py first (Ctrl-C), then verify no rival:
+ps aux | grep "[a]pp.py"; sudo fuser -v /dev/ttyUSB0 /dev/video0
+bash scripts/install_app_service.sh --dry-run   # resolved user/python/unit;
+                                                # import check must say ok
+sudo bash scripts/install_app_service.sh        # installs + ENABLES (does not start)
+sudo systemctl start robot-app.service          # or just reboot (the real test)
+curl -s localhost:5000/healthz                  # dashboard responding
+sudo reboot                                     # then: dashboard at http://<pi-ip>:5000
+```
+
+Notes:
+
+- The unit runs the checkout's `.venv/bin/python` when present
+  (override: `ROBOT_PYTHON=/path/to/python`, `ROBOT_USER=<user>`),
+  as the sudo-ing user, with `Restart=on-failure` and journal logs
+  (`sudo journalctl -u robot-app.service -f`). App failures are also
+  visible in the dashboard; a restart loop in the journal means the
+  interpreter/env is wrong — fix it, don't keep rebooting.
+- The serial port is **not** pinned in the unit: `app.py` auto-detects
+  `ttyUSB*`/`ttyACM*`, which stays correct when a cloned card is
+  paired with a different Nano. Optional overrides go in
+  `/etc/robot-app.env` (create only if needed), e.g.
+  `ROBOT_ARDUINO_PORT=/dev/ttyUSB0`. Setting `ROBOT_AUTOFOLLOW=1`
+  there makes the robot follow at boot — only in a safe, attended
+  space; by default AUTO stays off until the dashboard button.
+- **One instance only:** never start the service while a manual
+  `python3 app.py` runs — two instances split the serial replies
+  (the 2026-12-12 incident). Conversely, stop the service
+  (`sudo systemctl stop robot-app.service`) before manual runs/tests.
+- After `git pull`, restart to pick up new code:
+  `sudo systemctl restart robot-app.service`.
+- Remove autostart: `sudo systemctl disable --now robot-app.service`
+  (optionally delete `/etc/systemd/system/robot-app.service` and
+  `sudo systemctl daemon-reload`).
+- On stop, the service sends SIGINT so `app.py` sends STOP and closes
+  cleanly; the 600 ms Arduino watchdog remains the backstop.
+
 ## What is NOT in yet (handover honesty)
 
 - IMU/camera fusion (v3 roadmap in `firmware/README.md`): gyro-Z is

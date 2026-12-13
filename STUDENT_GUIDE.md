@@ -193,6 +193,10 @@ python3 -m pytest tests -q                        # unit tests, where pytest is 
 python3 scripts/test_arduino_mic_check.py --port /dev/ttyUSB0   # v1 serial proof
 python3 scripts/test_arduino_move.py --port /dev/ttyUSB0        # v2 motor proof
 ./scripts/check_pi_venv.sh                        # Pi environment report
+bash scripts/install_app_service.sh --dry-run     # preview boot autostart (robot-app.service)
+sudo bash scripts/install_app_service.sh          # enable autostart (stop manual app.py first!)
+sudo systemctl restart robot-app.service          # after git pull, to load new code
+sudo journalctl -u robot-app.service -f           # app logs when run as a service
 bash scripts/pi_first_boot_unique.sh              # dry-run deployment identity/AP
 ```
 
