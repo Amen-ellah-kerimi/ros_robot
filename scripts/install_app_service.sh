@@ -98,6 +98,8 @@ unit_text() {
 [Unit]
 Description=Robot person-follow app (app.py, dashboard on :5000)
 After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
 Type=simple

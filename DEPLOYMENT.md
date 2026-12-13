@@ -103,7 +103,10 @@ Notes:
   `ROBOT_FORWARD_SPEED=100 ROBOT_TURN_SPEED=90 .venv/bin/python app.py`
   with those two speeds baked into the unit (`Environment=` lines;
   change them there or in `/etc/robot-app.env`). `Restart=on-failure`
-  and journal logs (`sudo journalctl -u robot-app.service -f`) apply.
+  (giving up after 5 failed starts in 60 s — `StartLimitBurst=5` —
+  instead of looping forever; `sudo systemctl reset-failed
+  robot-app.service` clears that state) and journal logs
+  (`sudo journalctl -u robot-app.service -f`) apply.
   App failures are also visible in the dashboard; a restart loop in
   the journal means the interpreter/env is wrong — fix it, don't
   keep rebooting.
