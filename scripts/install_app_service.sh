@@ -15,11 +15,15 @@
 #
 # The service runs app.py as the sudo-ing user (override with
 # ROBOT_USER=..., or ROBOT_PYTHON=/path/to/python if your venv is not
-# $REPO/.venv) with WorkingDirectory = this checkout. It deliberately
-# does NOT pin a serial port: app.py auto-detects ttyUSB*/ttyACM*, which
-# stays correct on cloned SDs paired with a different Nano. Optional
-# env overrides (ROBOT_ARDUINO_PORT, ROBOT_AUTOFOLLOW, speeds, ...) can
-# be put in /etc/robot-app.env (created by hand only if needed).
+# $REPO/.venv) with WorkingDirectory = this checkout and the usual
+# manual-run speeds baked in (ROBOT_FORWARD_SPEED=100,
+# ROBOT_TURN_SPEED=90 — the everyday command is
+# `ROBOT_FORWARD_SPEED=100 ROBOT_TURN_SPEED=90 .venv/bin/python
+# app.py`). It deliberately does NOT pin a serial port: app.py
+# auto-detects ttyUSB*/ttyACM*, which stays correct on cloned SDs
+# paired with a different Nano. Optional env overrides
+# (ROBOT_ARDUINO_PORT, ROBOT_AUTOFOLLOW, other ROBOT_* vars) can be
+# put in /etc/robot-app.env (created by hand only if needed).
 #
 # Safety: AUTO follow stays OFF at boot (app default) — enable it from
 # the dashboard, or set ROBOT_AUTOFOLLOW=1 in /etc/robot-app.env only
@@ -54,6 +58,8 @@ SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_DIR="$SRC_DIR"
 UNIT_PATH="/etc/systemd/system/robot-app.service"
 ENV_PATH="/etc/robot-app.env"
+FWD_SPEED="${ROBOT_FORWARD_SPEED:-100}"    # usual manual-run speeds
+TURN_SPEED="${ROBOT_TURN_SPEED:-90}"
 
 [ -f "$REPO_DIR/app.py" ] || { echo "ERROR: $REPO_DIR/app.py not found (run from the repo checkout)" >&2; exit 1; }
 
@@ -98,6 +104,8 @@ Type=simple
 User=$TARGET_USER
 WorkingDirectory=$REPO_DIR
 Environment=PYTHONUNBUFFERED=1
+Environment=ROBOT_FORWARD_SPEED=$FWD_SPEED
+Environment=ROBOT_TURN_SPEED=$TURN_SPEED
 EnvironmentFile=-$ENV_PATH
 ExecStart=$PYTHON_BIN $REPO_DIR/app.py
 KillSignal=SIGINT
@@ -118,6 +126,7 @@ if [ "$DRY" -eq 1 ]; then
   echo "  repo:            $REPO_DIR"
   echo "  python:          $PYTHON_BIN"
   echo "  import check:    $IMPORT_STATUS"
+  echo "  speeds:          ROBOT_FORWARD_SPEED=$FWD_SPEED ROBOT_TURN_SPEED=$TURN_SPEED"
   echo "  serial port:     auto-detect (no ROBOT_ARDUINO_PORT baked in)"
   echo "  $UNIT_PATH with contents:"
   unit_text | sed 's/^/    /'
@@ -146,7 +155,7 @@ systemctl daemon-reload
 systemctl enable robot-app.service
 
 echo "Installed and enabled robot-app.service."
-echo "  Runs at boot: $PYTHON_BIN $REPO_DIR/app.py (as $TARGET_USER)"
+echo "  Runs at boot: ROBOT_FORWARD_SPEED=$FWD_SPEED ROBOT_TURN_SPEED=$TURN_SPEED $PYTHON_BIN $REPO_DIR/app.py (as $TARGET_USER)"
 echo "  Dashboard:    http://<pi-ip>:5000  (AUTO follow OFF until enabled in the dashboard)"
 echo "Start it now (manual app stopped first):  sudo systemctl start robot-app.service"
 echo "Logs:                                     sudo journalctl -u robot-app.service -f"

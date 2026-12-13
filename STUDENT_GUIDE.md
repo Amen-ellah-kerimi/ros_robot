@@ -197,7 +197,6 @@ bash scripts/install_app_service.sh --dry-run     # preview boot autostart (robo
 sudo bash scripts/install_app_service.sh          # enable autostart (stop manual app.py first!)
 sudo systemctl restart robot-app.service          # after git pull, to load new code
 sudo journalctl -u robot-app.service -f           # app logs when run as a service
-bash scripts/pi_first_boot_unique.sh              # dry-run deployment identity/AP
 ```
 
 Dashboard: `/` page · `/video_feed` · `/api/status` (detections, decision,
@@ -216,7 +215,7 @@ Arduino telemetry incl. `angle_z_deg`, modes) · `POST /api/control|stop|mode`.
 | Robot moves in pulses then stops | Watchdog starved (old code before `ee25f7a`, or inference >600 ms/frame) | `git pull` to latest; heartbeat now decoupled from inference rate |
 | LEFT/RIGHT swapped | Side assignment assumed in v2 `drive()` | Swap IN1/IN2 ↔ IN3/IN4 pairs in the sketch (or physically), reflash |
 | Telemetry stale / reader died | USB glitch killed the reader thread | Current code auto-reopens on next send (`reader_alive` in `/api/status`); make sure you're on the latest pull |
-| `Unable to read latency timer: -32` in dmesg | FTDI USB chatter at attach | Harmless **if** data flows (ours did); if the device also drops, treat as cable/port/power (§8) |
+| `Unable to read latency timer: -32` in dmesg | FTDI USB chatter at attach | Harmless **if** data flows (ours did); if the device also drops, treat as cable/port/power (§7) |
 
 ## 7. Camera debugging (symptom → cause → fix)
 
@@ -234,21 +233,16 @@ vcgencmd get_throttled        # 0x0 = healthy; bit0/16 set = undervoltage happen
 | Upside-down or wrong-way picture, Camera=connected | Lens covered, mounted facing body, or rotation setting doesn't match the mount | Check mount/lens; rotation defaults **off** for the current (upright) camera — set `ROBOT_CAMERA_ROTATE_180=1` only if the feed is upside-down, then verify a person on the robot's left appears on the **left** of the feed before AUTO (a flipped feed steers the wrong way) |
 | `camera read failed` in Camera tile | Device opened but frames stopped (same disconnect family) | dmesg timeline above; replug, then single-instance retest |
 
-## 8. Deploying to several Pis (SD clones + local AP)
+## 8. Deploying to several Pis (SD clones + boot autostart)
 
 Full procedure: **`DEPLOYMENT.md`**. Short version: finish and test one
-"golden" Pi (this guide, T1–T7) → bake in automatic first-boot identity
-with `sudo bash scripts/install_first_boot_service.sh` → power off →
-image its SD card on a PC (`dd` + `xz` + `sha256`, or Etcher) → flash each
-target card → just boot each Pi: on first boot a systemd service derives
-its unique ID from the CPU serial, sets hostname `robot-<id>`,
-regenerates machine-id/SSH keys, brings up its own AP **`Robot-<ID>`**
-(password `robot1234`), and reboots once; later boots are a no-op.
-Dashboard then lives at `http://10.42.0.1:5000` on that AP, no workshop
-network needed. Label each card with its ID. (Never `source` these
-scripts — run them with `bash`. wlan0 can't be AP and client at once:
-pull code over ethernet, or delete the AP profile with
-`nmcli connection delete robot-ap`.)
+"golden" Pi (this guide, T1–T7) → optionally enable boot autostart on
+it with `sudo bash scripts/install_app_service.sh` (every clone then
+starts the app at boot too) → power off → image its SD card on a PC
+(`dd` + `xz` + `sha256`, or Etcher) → flash each target card → boot
+each Pi and check the dashboard at `http://<pi-ip>:5000`. Cloned cards
+are identical copies: label each card/Pi by hand. (Run installers
+with `bash`, never `source` them.)
 
 ## 9. Does the Python code use the IMU data?
 

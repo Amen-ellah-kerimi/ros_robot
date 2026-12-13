@@ -61,9 +61,9 @@ python3 app.py --synthetic --no-arduino --port 5055
 cheat sheet, camera & serial debugging tables, sensor-connectivity
 checks, and what the Python does (and doesn't yet) do with IMU data.
 
-Multi-Pi deployment (SD-card cloning, per-Pi unique hostname/AP
-SSID `Robot-<id>`, dashboard on the robot's own AP, and the simple
-Pi→Arduino move demo): see `DEPLOYMENT.md`.
+Multi-Pi deployment (SD-card cloning, the simple Pi→Arduino move
+demo, and running `app.py` automatically at boot via the
+`robot-app.service` systemd unit): see `DEPLOYMENT.md`.
 
 ## Configuration (env vars, all optional)
 

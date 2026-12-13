@@ -1,16 +1,16 @@
-# Deployment: SD-card cloning, per-Pi identity, local AP, move demo
+# Deployment: SD-card cloning, move demo, boot autostart
 
-How to turn the one working Pi into several identical workshop robots,
-each distinguishable on the network, with no internet needed at demo
-time. Repo state assumed: commit `d72af38` or newer, pulled on the Pi.
+How to image/clone one working Pi onto other SD cards, prove
+Pi→Arduino movement, and start the app automatically at every boot.
+Repo state assumed: latest `main`, pulled on the Pi.
 
 ## 1. Prepare the "golden" Pi (once)
 
 ```bash
-cd ~/ros2_ws/robot_ws && git pull --ff-only
+cd ~/ros_robot && git pull --ff-only
 source .venv/bin/activate   # the Pi's existing venv — skip if already active
 ./scripts/check_pi_venv.sh                        # all [ OK ]
-python3 app.py --no-arduino                       # smoke: dashboard + camera + tracking work, Ctrl-C after
+.venv/bin/python app.py --no-arduino              # smoke: dashboard + camera + tracking work, Ctrl-C after
 ```
 
 Anything else you need baked in (final code pull, venv packages via
@@ -43,75 +43,12 @@ the verified file is what makes copies reproducible.
 
 Then shut the golden Pi down cleanly (`sudo poweroff`) before
 imaging if you have not already — imaging a live filesystem can
-capture a inconsistent state.
+capture a inconsistent state. Cards larger than the golden card:
+expand the filesystem once per Pi (`sudo raspi-config` → Advanced
+Options → Expand Filesystem, reboot); same-size cards need nothing.
+Cloned cards are identical copies — label each card/Pi by hand.
 
-## 3. Automatic first boot on each cloned Pi: unique identity + local AP
-
-Every clone starts with the golden Pi's hostname, machine-id and SSH
-host keys — on a shared workshop LAN they would collide. So the
-golden image carries a first-boot systemd service that fixes this
-**automatically on each card's first boot in its new Pi**, with no
-manual step per card.
-
-**One-time golden prep (before imaging, after the final pull):**
-
-```bash
-cd ~/robot_ws
-bash scripts/install_first_boot_service.sh --dry-run   # preview: unit + actions
-sudo bash scripts/install_first_boot_service.sh        # installs + ENABLES (does not apply now)
-```
-
-That copies `pi_first_boot_unique.sh` to `/usr/local/lib/` and enables
-`robot-first-boot.service` (oneshot, runs at every boot *before*
-ssh/avahi). If you previously test-applied the identity script on the
-golden Pi, also delete its AP profile before imaging, or clones will
-briefly broadcast the golden SSID until their first boot completes:
-
-```bash
-sudo nmcli connection delete robot-ap    # only if a test-apply created it
-sudo poweroff                            # then image per §2
-```
-
-**What happens on a clone's first boot** — nothing for you to do:
-
-1. Service starts, compares hostname with *this* board's CPU-serial-derived
-   ID (`robot-<last6>`). Mismatch (always true on a clone) →
-   sets hostname, regenerates machine-id + SSH host keys, creates the
-   `Robot-<ID>` hotspot, then **reboots once automatically**.
-2. Second boot: hostname matches → service is a quick no-op forever
-   (it only ensures the AP profile with the right SSID is up).
-
-| Thing | Value |
-|---|---|
-| hostname | `robot-<id>` (e.g. `robot-a1b2c3`) |
-| machine-id + SSH host keys | regenerated on first boot only |
-| Wi-Fi AP SSID | `Robot-<ID>` (distinct per Pi in the same room) |
-| AP password | `robot1234` (override baked at install time via `ROBOT_AP_PASSWORD=...`; same on all Pis is fine) |
-| Dashboard | `http://10.42.0.1:5000` after joining that Pi's AP (or `http://robot-<id>.local:5000`) |
-
-Verify a booted clone (optional, 20 s): `hostname` prints its own
-`robot-<id>`, and its `Robot-<ID>` appears in your phone/laptop Wi-Fi
-list. Label the SD card / case with its `<id>` — matching the SSID.
-
-Notes:
-- **Never `source` these scripts** (`source scripts/...` runs `exit` in
-  your login shell and closes SSH — learned the hard way). Always
-  `bash scripts/...` as shown.
-- The manual equivalent still works any time:
-  `sudo bash scripts/pi_first_boot_unique.sh --apply` (idempotent).
-- AP mode owns `wlan0`: while the hotspot is up it cannot be a Wi-Fi
-  client. Do `git pull` over ethernet, or remove the AP first:
-  `nmcli connection delete robot-ap`.
-- The AP is a closed demo LAN (NetworkManager shared/NAT,
-  `10.42.0.1/24`) — no internet needed to run the robot dashboard.
-- Power clones one at a time for their first boot if possible, so
-  their (seconds-long) pre-identity window can't collide with a
-  sibling clone on a shared LAN.
-- Cards larger than the golden card: expand the filesystem once per
-  Pi (`sudo raspi-config` → Advanced Options → Expand Filesystem,
-  reboot). Same-size cards need nothing.
-
-## 4. Simplest Pi → Arduino movement demo (needs v2 firmware)
+## 3. Simplest Pi → Arduino movement demo (needs v2 firmware)
 
 The camera/person demo (`app.py` without Arduino) is independent.
 To prove Pi→Arduino→motors with the least moving parts:
@@ -123,16 +60,16 @@ To prove Pi→Arduino→motors with the least moving parts:
    `CALIBRATING keep still` — keep the robot still ~4 s).
 2. Wheels **up** for the first run; front sonar facing open space
    (the v2 sonar gate refuses forward/pivot at ≤13 cm or no echo).
-3. On the Pi (after joining the robot's AP or via ethernet):
+3. On the Pi (via ethernet/LAN):
    ```bash
-   cd ~/ros2_ws/robot_ws && git pull --ff-only
-   python3 scripts/test_arduino_move.py --port /dev/ttyUSB0
+   cd ~/ros_robot && git pull --ff-only
+   .venv/bin/python scripts/test_arduino_move.py --port /dev/ttyUSB0
    ```
    Fixed sequence: STOP → FORWARD → STOP → LEFT → STOP → RIGHT →
    STOP → BACKWARD → STOP (9600, heartbeat-fed watchdog, final
    STOP always sent). Wrong pivot directions ⇒ swap the IN1/IN2 and
    IN3/IN4 pairs in `drive()` (see top-level README, *bench test*).
-4. Only after that: `python3 app.py`, dashboard → **Enable AUTO
+4. Only after that: `.venv/bin/python app.py`, dashboard → **Enable AUTO
    follow** — the follower then issues the same `CMD,...` commands
    from live person detections, at any detection distance: the
    visual standoff proxy defaults OFF (`ROBOT_CLOSE_HEIGHT_FRAC=1.0`)
@@ -140,7 +77,7 @@ To prove Pi→Arduino→motors with the least moving parts:
    approach. First AUTO run: open space, spotter at the motor
    power, slow speeds (see above).
 
-## 5. Run the app automatically at boot (systemd)
+## 4. Run the app automatically at boot (systemd)
 
 `scripts/install_app_service.sh` installs `robot-app.service`, so the
 dashboard/app starts on every Pi boot with no login or terminal:
@@ -162,10 +99,14 @@ Notes:
 
 - The unit runs the checkout's `.venv/bin/python` when present
   (override: `ROBOT_PYTHON=/path/to/python`, `ROBOT_USER=<user>`),
-  as the sudo-ing user, with `Restart=on-failure` and journal logs
-  (`sudo journalctl -u robot-app.service -f`). App failures are also
-  visible in the dashboard; a restart loop in the journal means the
-  interpreter/env is wrong — fix it, don't keep rebooting.
+  as the sudo-ing user — i.e. the usual manual command
+  `ROBOT_FORWARD_SPEED=100 ROBOT_TURN_SPEED=90 .venv/bin/python app.py`
+  with those two speeds baked into the unit (`Environment=` lines;
+  change them there or in `/etc/robot-app.env`). `Restart=on-failure`
+  and journal logs (`sudo journalctl -u robot-app.service -f`) apply.
+  App failures are also visible in the dashboard; a restart loop in
+  the journal means the interpreter/env is wrong — fix it, don't
+  keep rebooting.
 - The serial port is **not** pinned in the unit: `app.py` auto-detects
   `ttyUSB*`/`ttyACM*`, which stays correct when a cloned card is
   paired with a different Nano. Optional overrides go in
